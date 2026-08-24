@@ -1,0 +1,92 @@
+/pretrained_models
+core/csrc/uncertainty_pnp/ceres/
+.DS_Store
+# output dir
+/data
+/datasets
+*.so.*
+*.tar.gz
+*.egg-info*
+output
+YOLOX_outputs/
+instant_test_output
+inference_test_output
+
+
+*.ttf
+*.jpg
+*.png
+*subsitute.sh
+exclude-file.txt
+git-pipeline.txt
+# compilation and distribution
+__pycache__
+_ext
+*.pyc
+*.so
+detectron2.egg-info/
+build/
+dist/
+*dlaf*
+# pytorch/python/numpy formats
+*.pth
+*.pkl
+*.npy
+*.engine
+*.onnx
+events.out.tfevents*
+
+# ipython/jupyter notebooks
+*.ipynb
+**/.ipynb_checkpoints/
+
+# Editor temporaries
+*.swn
+*.swo
+*.swp
+*~
+
+# Pycharm editor settings
+.idea
+
+# VSCode editor settings
+.vscode
+
+# project dirs
+/models
+
+#external/*
+
+# Local/runtime data that must never be pushed to the private code backups.
+/.cache/
+/logs/
+*.bag
+*.bag.active
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.log
+*.o
+*.a
+*.core
+core.*
+
+# Third-party checkouts and generated refiner state. Their source repositories
+# remain reproducible; our integration code under third_party is still tracked.
+/bop_toolkit/
+/det/yolox_official/
+/third_party/gdrnpp_pose_refine/model_weights/
+/third_party/gdrnpp_pose_refine/local_data/
+/third_party/gdrnpp_pose_refine/temporary_cache/
+/third_party/gdrnpp_pose_refine/output/
+/third_party/gdrnpp_pose_refine/outputs/
+
+# Preserve the small original custom-object assets despite the global image
+# exclusions above. These files are needed to rebuild the generated datasets.
+!new objects/**/*.jpg
+!new objects/**/*.jpeg
+!new objects/**/*.png
+!orange/**/*.jpg
+!orange/**/*.jpeg
+!orange/**/*.png
