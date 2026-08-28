@@ -103,7 +103,8 @@ bash tools/private_backup_snapshot.sh \
 
 # Server (run on the server)
 bash tools/private_backup_snapshot.sh \
-  git@github.com:flashbanggreg-eng/gdrnpp-bop2022-server-private.git server
+  git@github.com:flashbanggreg-eng/gdrnpp-bop2022-server-private.git server \
+  ~/.ssh/gdrnpp_server_backup
 ```
 
 These private repositories are recovery snapshots. The upstream `origin`
