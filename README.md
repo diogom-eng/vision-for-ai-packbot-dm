@@ -232,3 +232,21 @@ If you use GDRNPP in your research, please use the following BibTeX entries.
     pages     = {16611-16621}
 }
 ```
+# Three-Domain Detector Queue
+
+The current detector experiment is documented in
+[`CODEX_SERVER_CONTEXT.md`](CODEX_SERVER_CONTEXT.md). It renders 50k physical
+images over three explicit domains, validates every chunk and the full dataset,
+trains YOLOX on a stratified 45k/5k split, and publishes the checkpoint with the
+best validation AP.
+
+```bash
+GPU=0 bash tools/object_pipeline/run_multidomain_detector_queue.sh
+```
+
+Monitor it with:
+
+```bash
+bash tools/object_pipeline/run_multidomain_detector_pipeline.sh status
+tail -f logs/ycbv33_multidomain_physics_50000_queue/queue.log
+```

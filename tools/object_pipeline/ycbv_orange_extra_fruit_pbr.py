@@ -50,6 +50,10 @@ YCBV_ORANGE_EXTRA_FRUIT_ID2OBJ[ORANGE_OBJ_ID] = ORANGE_NAME
 YCBV_ORANGE_EXTRA_FRUIT_ID2OBJ.update(EXTRA_ID2OBJ)
 YCBV_ORANGE_EXTRA_FRUIT_ID2OBJ.update(FRUIT_ID2OBJ)
 YCBV_ORANGE_EXTRA_FRUIT_OBJ2ID = {name: obj_id for obj_id, name in YCBV_ORANGE_EXTRA_FRUIT_ID2OBJ.items()}
+MULTIDOMAIN_SCENE_SIZES = {
+    **{scene_id: (480, 640) for scene_id in list(range(40)) + list(range(45, 49))},
+    **{scene_id: (360, 640) for scene_id in list(range(40, 45)) + [49]},
+}
 
 
 def bbox3d_from_model_info(model_info):
@@ -103,6 +107,7 @@ class YCBVOrangeExtraFruitPBRDataset:
         self.with_depth = data_cfg["with_depth"]
         self.height = data_cfg["height"]
         self.width = data_cfg["width"]
+        self.scene_image_sizes = data_cfg.get("scene_image_sizes", {})
         self.cache_dir = data_cfg.get("cache_dir", osp.join(PROJ_ROOT, ".cache"))
         self.use_cache = data_cfg.get("use_cache", True)
         self.num_to_load = data_cfg["num_to_load"]
@@ -169,8 +174,8 @@ class YCBVOrangeExtraFruitPBRDataset:
                     "dataset_name": self.name,
                     "file_name": osp.relpath(rgb_path, PROJ_ROOT),
                     "depth_file": osp.relpath(depth_path, PROJ_ROOT),
-                    "height": self.height,
-                    "width": self.width,
+                    "height": self._image_size(scene_id)[0],
+                    "width": self._image_size(scene_id)[1],
                     "image_id": scene_id * 1000000 + int_im_id,
                     "scene_im_id": f"{scene_id}/{int_im_id}",
                     "cam": K,
@@ -264,6 +269,12 @@ class YCBVOrangeExtraFruitPBRDataset:
 
     def image_aspect_ratio(self):
         return self.width / self.height
+
+    def _image_size(self, scene_id):
+        size = self.scene_image_sizes.get(str(scene_id), self.scene_image_sizes.get(scene_id))
+        if size is None:
+            return self.height, self.width
+        return int(size[0]), int(size[1])
 
 
 def get_ycbv_orange_extra_fruit_metadata(obj_names):
@@ -464,6 +475,46 @@ SPLITS_YCBV_ORANGE_EXTRA_FRUIT_PBR = dict(
         with_masks=True,
         with_depth=True,
         height=360,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_multidomain_physics_50000_pbr_train45k=dict(
+        name="ycbv33_multidomain_physics_50000_pbr_train45k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr"),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr/xyz_crop"),
+        scene_ids=list(range(45)),
+        scene_image_sizes=MULTIDOMAIN_SCENE_SIZES,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_multidomain_physics_50000_pbr_val5k=dict(
+        name="ycbv33_multidomain_physics_50000_pbr_val5k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr"),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr/xyz_crop"),
+        scene_ids=list(range(45, 50)),
+        scene_image_sizes=MULTIDOMAIN_SCENE_SIZES,
+        with_masks=True,
+        with_depth=True,
+        height=480,
         width=640,
         use_cache=True,
         num_to_load=-1,
