@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DATASET_NAME="${DATASET_NAME:-ycbv33_realsense_physics_50000}"
+DATASET_NAME="${DATASET_NAME:-ycbv33_hybrid_physics_50000}"
 GENERAL_CHUNKS="${GENERAL_CHUNKS:-30}"
 LAB_CHUNKS="${LAB_CHUNKS:-20}"
 CHUNK_SIZE="${CHUNK_SIZE:-1000}"
 VIEWS_PER_LAYOUT="${VIEWS_PER_LAYOUT:-5}"
 SEED_BASE="${SEED_BASE:-120000}"
 SAMPLES="${SAMPLES:-32}"
-YCBV_OBJECTS_PER_CHUNK="${YCBV_OBJECTS_PER_CHUNK:-10}"
+GENERAL_YCBV_OBJECTS_PER_CHUNK="${GENERAL_YCBV_OBJECTS_PER_CHUNK:-21}"
+LAB_YCBV_OBJECTS_PER_CHUNK="${LAB_YCBV_OBJECTS_PER_CHUNK:-8}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
@@ -63,14 +64,17 @@ fi
 echo "Dataset: ${DATASET_NAME}"
 echo "Plan: $((GENERAL_CHUNKS * CHUNK_SIZE)) general + $((LAB_CHUNKS * CHUNK_SIZE)) lab images"
 echo "RealSense profile: configs/camera/camera_profile_realsense_lab.json"
-echo "Per image: 12 custom objects + ${YCBV_OBJECTS_PER_CHUNK} sampled YCBV objects"
+echo "General images: 12 custom + ${GENERAL_YCBV_OBJECTS_PER_CHUNK} YCBV objects"
+echo "Lab images: 12 custom + ${LAB_YCBV_OBJECTS_PER_CHUNK} YCBV objects"
 echo "Starting at chunk ${start_chunk}/${TOTAL_CHUNKS}"
 
 for ((chunk = start_chunk; chunk < TOTAL_CHUNKS; chunk++)); do
   if (( chunk < GENERAL_CHUNKS )); then
     mode="general"
+    ycbv_count="$GENERAL_YCBV_OBJECTS_PER_CHUNK"
   else
     mode="lab"
+    ycbv_count="$LAB_YCBV_OBJECTS_PER_CHUNK"
   fi
   before="$(count_complete_images)"
   log_path="${LOG_ROOT}/chunk_${chunk}_${mode}.log"
@@ -81,7 +85,7 @@ for ((chunk = start_chunk; chunk < TOTAL_CHUNKS; chunk++)); do
     --scene-mode "$mode" \
     --num-images "$CHUNK_SIZE" \
     --views-per-layout "$VIEWS_PER_LAYOUT" \
-    --ycbv-objects-per-chunk "$YCBV_OBJECTS_PER_CHUNK" \
+    --ycbv-objects-per-chunk "$ycbv_count" \
     --scene-size "$CHUNK_SIZE" \
     --seed "$((SEED_BASE + chunk))" \
     --camera-profile configs/camera/camera_profile_realsense_lab.json \

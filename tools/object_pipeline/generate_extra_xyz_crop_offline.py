@@ -4,11 +4,42 @@
 import argparse
 import os
 import os.path as osp
+import sys
+from collections import defaultdict
 
 import cv2
 import mmcv
 import numpy as np
 from tqdm import tqdm
+
+ROOT = osp.normpath(osp.join(osp.dirname(osp.abspath(__file__)), "../.."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from lib.pysixd import inout
+
+
+def model_path_for_object(obj_id, args):
+    if obj_id == 22:
+        model_dir = args.orange_models_dir
+    elif 23 <= obj_id <= 26:
+        model_dir = args.extra_models_dir
+    elif 27 <= obj_id <= 33:
+        model_dir = args.fruit_models_dir
+    else:
+        raise ValueError(f"No custom model directory configured for obj_id={obj_id}")
+    return osp.join(model_dir, f"obj_{obj_id:06d}.ply")
+
+
+def load_model_bounds(obj_ids, args):
+    bounds = {}
+    for obj_id in sorted(obj_ids):
+        model_path = model_path_for_object(obj_id, args)
+        if not osp.exists(model_path):
+            raise FileNotFoundError(model_path)
+        points = np.asarray(inout.load_ply(model_path, vertex_scale=1.0)["pts"], dtype=np.float32)
+        bounds[obj_id] = (points.min(axis=0), points.max(axis=0))
+    return bounds
 
 
 def atomic_dump(data, save_path):
@@ -32,7 +63,16 @@ def calc_xyz_from_depth(depth_m, R, t_m, K):
     return xyz_obj.reshape(h, w, 3).astype(np.float32)
 
 
-def generate_scene(scene_root, scene_id, obj_ids, overwrite=False):
+def generate_scene(
+    scene_root,
+    scene_id,
+    obj_ids,
+    model_bounds,
+    bounds_margin_m,
+    max_outside_fraction,
+    stats,
+    overwrite=False,
+):
     gt = mmcv.load(osp.join(scene_root, "scene_gt.json"))
     cam = mmcv.load(osp.join(scene_root, "scene_camera.json"))
     xyz_root = osp.join(osp.dirname(scene_root), "xyz_crop", f"{scene_id:06d}")
@@ -57,7 +97,8 @@ def generate_scene(scene_root, scene_id, obj_ids, overwrite=False):
             valid_depth = np.isfinite(depth_raw) & (depth_raw > 0)
 
         for anno_i, anno in enumerate(annos):
-            if int(anno["obj_id"]) not in obj_ids:
+            obj_id = int(anno["obj_id"])
+            if obj_id not in obj_ids:
                 continue
 
             save_path = osp.join(xyz_root, f"{im_id:06d}_{anno_i:06d}-xyz.pkl")
@@ -83,7 +124,28 @@ def generate_scene(scene_root, scene_id, obj_ids, overwrite=False):
                 # BlenderProc stores invalid/background depth as the integer
                 # maximum (usually 65535). Keeping it would create object
                 # coordinates tens of metres away at silhouette pixels.
-                xyz[~(mask & valid_depth)] = 0
+                valid_object_pixels = mask & valid_depth
+                xyz[~valid_object_pixels] = 0
+
+                model_min, model_max = model_bounds[obj_id]
+                lower = model_min - bounds_margin_m
+                upper = model_max + bounds_margin_m
+                object_points = xyz[valid_object_pixels]
+                inside = np.all((object_points >= lower) & (object_points <= upper), axis=1)
+                outside_fraction = float(1.0 - inside.mean()) if len(inside) else 0.0
+                stats[obj_id]["points"] += int(len(inside))
+                stats[obj_id]["outside"] += int((~inside).sum())
+                stats[obj_id]["instances"] += 1
+                stats[obj_id]["max_fraction"] = max(stats[obj_id]["max_fraction"], outside_fraction)
+                if outside_fraction > max_outside_fraction:
+                    raise ValueError(
+                        f"scene={scene_id:06d} image={im_id:06d} instance={anno_i:06d} "
+                        f"obj={obj_id}: {outside_fraction:.1%} XYZ points lie outside the mesh bounds; "
+                        "check pose, depth alignment, units, and model origin"
+                    )
+                if np.any(~inside):
+                    valid_y, valid_x = np.where(valid_object_pixels)
+                    xyz[valid_y[~inside], valid_x[~inside]] = 0
 
                 ys, xs = np.where(mask)
                 x1, x2 = int(xs.min()), int(xs.max())
@@ -105,11 +167,41 @@ def main():
     parser.add_argument("--obj-ids", default="23,24,25,26", help="Comma-separated BOP object IDs")
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--max-scenes", type=int, default=0)
+    parser.add_argument(
+        "--orange-models-dir",
+        default="datasets/BOP_DATASETS/ycbv_orange_centered/models",
+    )
+    parser.add_argument(
+        "--extra-models-dir",
+        default="datasets/BOP_DATASETS/ycbv_extra_objects/models",
+    )
+    parser.add_argument(
+        "--fruit-models-dir",
+        default="datasets/BOP_DATASETS/ycbv_fruit_objects/models",
+    )
+    parser.add_argument(
+        "--mesh-bounds-margin-mm",
+        type=float,
+        default=1.0,
+        help="Tolerance around the model AABB before silhouette-edge XYZ points are rejected.",
+    )
+    parser.add_argument(
+        "--max-outside-fraction",
+        type=float,
+        default=0.50,
+        help=(
+            "Abort an instance when more than this fraction lies outside the mesh bounds. "
+            "A value of 0.50 matches the validator's minimum retained-visible fraction."
+        ),
+    )
     args = parser.parse_args()
 
     obj_ids = {int(value) for value in args.obj_ids.split(",") if value.strip()}
     if not obj_ids:
         raise ValueError("--obj-ids must contain at least one object ID")
+    model_bounds = load_model_bounds(obj_ids, args)
+    bounds_margin_m = args.mesh_bounds_margin_mm / 1000.0
+    stats = defaultdict(lambda: {"points": 0, "outside": 0, "instances": 0, "max_fraction": 0.0})
 
     scenes = sorted(
         int(s)
@@ -123,11 +215,28 @@ def main():
     total_skipped = 0
     for scene_id in tqdm(scenes, desc="scenes"):
         scene_root = osp.join(args.dataset_root, f"{scene_id:06d}")
-        written, skipped = generate_scene(scene_root, scene_id, obj_ids, overwrite=args.overwrite)
+        written, skipped = generate_scene(
+            scene_root,
+            scene_id,
+            obj_ids,
+            model_bounds,
+            bounds_margin_m,
+            args.max_outside_fraction,
+            stats,
+            overwrite=args.overwrite,
+        )
         total_written += written
         total_skipped += skipped
 
     print(f"done for obj_ids={sorted(obj_ids)}: wrote {total_written} xyz files, skipped {total_skipped} existing files")
+    for obj_id in sorted(stats):
+        item = stats[obj_id]
+        outside_fraction = item["outside"] / max(item["points"], 1)
+        print(
+            f"obj_id={obj_id}: filtered {item['outside']}/{item['points']} "
+            f"({outside_fraction:.3%}) out-of-mesh points across {item['instances']} instances; "
+            f"worst instance={item['max_fraction']:.3%}"
+        )
 
 
 if __name__ == "__main__":

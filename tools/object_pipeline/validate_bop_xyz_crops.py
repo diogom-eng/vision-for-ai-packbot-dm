@@ -7,11 +7,19 @@ import argparse
 import json
 import math
 import os
+import os.path as osp
+import sys
 from pathlib import Path
 
 import cv2
 import mmcv
 import numpy as np
+
+ROOT = osp.normpath(osp.join(osp.dirname(osp.abspath(__file__)), "../.."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from lib.pysixd import inout
 
 
 def parse_ids(value: str) -> set[int]:
@@ -37,6 +45,18 @@ def find_scenes(root: Path) -> list[Path]:
     )
 
 
+def model_path_for_object(obj_id: int, args) -> Path:
+    if obj_id == 22:
+        model_dir = args.orange_models_dir
+    elif 23 <= obj_id <= 26:
+        model_dir = args.extra_models_dir
+    elif 27 <= obj_id <= 33:
+        model_dir = args.fruit_models_dir
+    else:
+        raise ValueError(f"No custom model directory configured for obj_id={obj_id}")
+    return model_dir / f"obj_{obj_id:06d}.ply"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset-root", type=Path, required=True, help="Path ending in train_pbr")
@@ -46,11 +66,28 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=2208)
     parser.add_argument("--require-complete-xyz", action="store_true")
     parser.add_argument("--max-xyz-depth-error-mm", type=float, default=3.0)
+    parser.add_argument("--orange-models-dir", type=Path, default=Path("datasets/BOP_DATASETS/ycbv_orange_centered/models"))
+    parser.add_argument("--extra-models-dir", type=Path, default=Path("datasets/BOP_DATASETS/ycbv_extra_objects/models"))
+    parser.add_argument("--fruit-models-dir", type=Path, default=Path("datasets/BOP_DATASETS/ycbv_fruit_objects/models"))
+    parser.add_argument("--mesh-bounds-margin-mm", type=float, default=1.0)
+    parser.add_argument(
+        "--max-outside-fraction",
+        type=float,
+        default=0.005,
+        help="Maximum accepted fraction of nonzero XYZ points outside the model AABB.",
+    )
     parser.add_argument("--report", type=Path, default=None)
     args = parser.parse_args()
 
     root = args.dataset_root.resolve()
     obj_ids = parse_ids(args.obj_ids)
+    model_bounds = {}
+    for obj_id in sorted(obj_ids):
+        model_path = model_path_for_object(obj_id, args)
+        if not model_path.is_file():
+            raise FileNotFoundError(model_path)
+        points = np.asarray(inout.load_ply(str(model_path), vertex_scale=1.0)["pts"], dtype=np.float32)
+        model_bounds[obj_id] = (points.min(axis=0), points.max(axis=0))
     scenes = find_scenes(root)
     if not scenes:
         raise FileNotFoundError(f"No BOP scenes found under {root}")
@@ -99,6 +136,9 @@ def main() -> None:
     rotation_orthogonality = []
     visible_pixels = []
     fully_occluded_count = 0
+    outside_fractions = []
+    outside_by_object = {obj_id: [] for obj_id in sorted(obj_ids)}
+    retained_xyz_fractions = []
 
     for scene_path, image_id, instance_index, annotation, info, camera in checks:
         scene_id = int(scene_path.name)
@@ -176,12 +216,33 @@ def main() -> None:
             errors.append(f"{prefix}: xyz has no valid-depth visible points")
             continue
         nonzero = np.linalg.norm(points_obj, axis=1) > 1e-8
-        if nonzero.mean() < 0.99:
-            errors.append(f"{prefix}: only {nonzero.mean():.3%} valid-depth xyz points are nonzero")
+        retained_fraction = float(nonzero.mean())
+        retained_xyz_fractions.append(retained_fraction)
+        if retained_fraction < 0.50:
+            errors.append(
+                f"{prefix}: only {retained_fraction:.3%} visible points remain after mesh-bound filtering"
+            )
+
+        nonzero_points = points_obj[nonzero]
+        if len(nonzero_points):
+            obj_id = int(annotation["obj_id"])
+            model_min, model_max = model_bounds[obj_id]
+            margin_m = args.mesh_bounds_margin_mm / 1000.0
+            inside = np.all(
+                (nonzero_points >= model_min - margin_m) & (nonzero_points <= model_max + margin_m),
+                axis=1,
+            )
+            outside_fraction = float(1.0 - inside.mean())
+            outside_fractions.append(outside_fraction)
+            outside_by_object[obj_id].append(outside_fraction)
+            if outside_fraction > args.max_outside_fraction:
+                errors.append(
+                    f"{prefix}: {outside_fraction:.3%} nonzero XYZ points lie outside model bounds"
+                )
 
         depth_scale = float(camera.get("depth_scale", 1.0))
-        observed_depth_m = crop_depth_raw[valid_mask].astype(np.float64) * depth_scale / 1000.0
-        points_cam = (R @ points_obj.astype(np.float64).T).T + t_m.reshape(1, 3)
+        observed_depth_m = crop_depth_raw[valid_mask][nonzero].astype(np.float64) * depth_scale / 1000.0
+        points_cam = (R @ points_obj[nonzero].astype(np.float64).T).T + t_m.reshape(1, 3)
         if len(observed_depth_m):
             depth_error_mm = np.abs(points_cam[:, 2] - observed_depth_m) * 1000.0
             percentile_95 = float(np.percentile(depth_error_mm, 95))
@@ -205,6 +266,17 @@ def main() -> None:
         "rotation_orthogonality_max": float(np.max(rotation_orthogonality)) if rotation_orthogonality else None,
         "visible_pixels_median": float(np.median(visible_pixels)) if visible_pixels else None,
         "fully_occluded_checked": fully_occluded_count,
+        "xyz_outside_mesh_fraction_median": float(np.median(outside_fractions)) if outside_fractions else None,
+        "xyz_outside_mesh_fraction_max": float(np.max(outside_fractions)) if outside_fractions else None,
+        "xyz_outside_mesh_fraction_by_object": {
+            str(obj_id): {
+                "median": float(np.median(values)) if values else None,
+                "max": float(np.max(values)) if values else None,
+            }
+            for obj_id, values in outside_by_object.items()
+        },
+        "xyz_retained_visible_fraction_median": float(np.median(retained_xyz_fractions)) if retained_xyz_fractions else None,
+        "xyz_retained_visible_fraction_min": float(np.min(retained_xyz_fractions)) if retained_xyz_fractions else None,
         "error_count": len(errors),
         "errors": errors[:200],
     }

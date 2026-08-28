@@ -13,12 +13,19 @@ import csv
 import hashlib
 import json
 import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 import cv2
 import numpy as np
 from tqdm import tqdm
+
+# Running this file directly sets sys.path[0] to tools/object_pipeline instead
+# of the repository root. Add the root before importing the local lib package.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from lib.pysixd import inout, misc, pose_error, renderer as renderer_factory
 
@@ -109,7 +116,7 @@ def renderer_model_path_mm(path: Path, obj_id: int, scale_to_mm: float) -> Path:
 
     stat = path.stat()
     cache_key = hashlib.sha1(
-        f"{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{scale_to_mm}".encode()
+        f"{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{scale_to_mm}:ascii".encode()
     ).hexdigest()[:16]
     cache_dir = Path(".cache/bop_pose_metric_models")
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +131,7 @@ def renderer_model_path_mm(path: Path, obj_id: int, scale_to_mm: float) -> Path:
     if not isinstance(mesh, trimesh.Trimesh) or mesh.faces.ndim != 2 or mesh.faces.shape[1] != 3:
         raise ValueError(f"Could not triangulate model: {path}")
     mesh.vertices = np.asarray(mesh.vertices, dtype=np.float64) * scale_to_mm
-    mesh.export(str(cache_path), file_type="ply")
+    cache_path.write_bytes(trimesh.exchange.ply.export_ply(mesh, encoding="ascii"))
     return cache_path
 
 
@@ -150,6 +157,26 @@ def symmetry_transforms_m(model_info: dict) -> list[dict]:
 
 
 def create_depth_renderer(args, obj_ids: list[int], width: int, height: int, model_scale_to_mm: float):
+    if args.renderer_type == "egl":
+        from lib.egl_renderer.egl_renderer_v2 import EGLRenderer
+
+        model_paths = [
+            str(renderer_model_path_mm(model_path_for_id(args, obj_id), obj_id, model_scale_to_mm))
+            for obj_id in obj_ids
+        ]
+        return EGLRenderer(
+            model_paths=model_paths,
+            model_ids=[obj_id - 1 for obj_id in obj_ids],
+            width=width,
+            height=height,
+            robot="",
+            vertex_scale=1.0,
+            znear=0.01,
+            zfar=10000.0,
+            model_loadfn="pysixd",
+            use_cache=False,
+        )
+
     renderer = renderer_factory.create_renderer(width, height, args.renderer_type, mode="depth")
     for obj_id in obj_ids:
         source_path = model_path_for_id(args, obj_id)
@@ -178,7 +205,7 @@ def main() -> None:
     parser.add_argument("--scene-ids", default="45-49")
     parser.add_argument("--obj-ids", default="22,23,24,25,26,27,28,29,30,31,32,33")
     parser.add_argument("--metrics", default="mssd,mspd,vsd")
-    parser.add_argument("--renderer-type", choices=("cpp", "python"), default="cpp")
+    parser.add_argument("--renderer-type", choices=("cpp", "python", "egl"), default="cpp")
     parser.add_argument("--vsd-delta-mm", type=float, default=15.0)
     parser.add_argument("--min-visib-fract", type=float, default=0.1)
     parser.add_argument("--min-visib-px", type=int, default=64)
@@ -246,6 +273,7 @@ def main() -> None:
     rows = []
     counts = defaultdict(int)
     per_object = defaultdict(lambda: defaultdict(list))
+    per_object_diagnostics = defaultdict(lambda: defaultdict(list))
 
     for scene_id in tqdm(scene_ids, desc="scenes"):
         scene_dir = dataset_root / f"{scene_id:06d}"
@@ -304,6 +332,20 @@ def main() -> None:
                         result["vsd_ar"] = 0.0
                 else:
                     counts["predicted"] += 1
+                    rotation_error_deg = pose_error.re_sym(
+                        pred["R"], R_gt, symmetries[obj_id]
+                    )
+                    translation_error_m = pose_error.te_sym(
+                        pred["t_m"], t_gt_m, R_gt, symmetries[obj_id]
+                    )
+                    result["rotation_error_deg"] = float(rotation_error_deg)
+                    result["translation_error_mm"] = float(translation_error_m * 1000.0)
+                    per_object_diagnostics[obj_id]["rotation_error_deg"].append(
+                        float(rotation_error_deg)
+                    )
+                    per_object_diagnostics[obj_id]["translation_error_mm"].append(
+                        float(translation_error_m * 1000.0)
+                    )
                     if "mssd" in metrics:
                         error = pose_error.mssd(
                             pred["R"], pred["t_m"], R_gt, t_gt_m, models[obj_id], symmetries[obj_id]
@@ -351,6 +393,12 @@ def main() -> None:
         for metric in sorted(metrics):
             row[f"{metric}_ar"] = mean_or_zero(per_object[obj_id][metric])
         row["bop_ar"] = mean_or_zero([row[f"{metric}_ar"] for metric in sorted(metrics)])
+        rotation_errors = per_object_diagnostics[obj_id]["rotation_error_deg"]
+        translation_errors = per_object_diagnostics[obj_id]["translation_error_mm"]
+        row["median_rotation_error_deg"] = float(np.median(rotation_errors)) if rotation_errors else 0.0
+        row["median_translation_error_mm"] = (
+            float(np.median(translation_errors)) if translation_errors else 0.0
+        )
         per_object_rows.append(row)
 
     summary = {
@@ -390,10 +438,22 @@ def main() -> None:
     for metric in sorted(metrics):
         markdown.append(f"- {metric.upper()} AR: {summary[f'{metric}_ar']:.4f}")
     markdown.append(f"- Mean BOP AR: {summary['bop_ar']:.4f}")
-    markdown.extend(["", "| ID | Object | Targets | " + " | ".join(m.upper() for m in sorted(metrics)) + " | Mean |", "|---:|---|---:|" + "---:|" * (len(metrics) + 1)])
+    markdown.extend(
+        [
+            "",
+            "| ID | Object | Targets | "
+            + " | ".join(m.upper() for m in sorted(metrics))
+            + " | Mean | Rot. median (deg) | Trans. median (mm) |",
+            "|---:|---|---:|" + "---:|" * (len(metrics) + 3),
+        ]
+    )
     for row in per_object_rows:
         values = " | ".join(f"{row[f'{metric}_ar']:.4f}" for metric in sorted(metrics))
-        markdown.append(f"| {row['obj_id']} | {row['object']} | {row['targets']} | {values} | {row['bop_ar']:.4f} |")
+        markdown.append(
+            f"| {row['obj_id']} | {row['object']} | {row['targets']} | {values} | "
+            f"{row['bop_ar']:.4f} | {row['median_rotation_error_deg']:.2f} | "
+            f"{row['median_translation_error_mm']:.2f} |"
+        )
     (output_dir / "summary.md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
 
     print(json.dumps({key: value for key, value in summary.items() if key != "per_object"}, indent=2))

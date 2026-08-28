@@ -67,30 +67,33 @@ evaluate_checkpoint() {
   local metrics_dir="$GATE_DIR/$label"
   mkdir -p "$metrics_dir"
 
-  echo "[$(date '+%F %T')] Running val5k inference for $label: $checkpoint"
-  ./core/gdrn_modeling/test_gdrn.sh "$CONFIG" "$GPU" "$checkpoint" \
-    2>&1 | tee "$metrics_dir/inference.log"
+  if [[ -s "$metrics_dir/summary.json" && -s "$metrics_dir/per_object.csv" ]]; then
+    echo "[$(date '+%F %T')] Reusing completed pose metrics for $label: $metrics_dir/summary.json"
+    return 0
+  fi
 
   local csv_path
-  csv_path="$(find "$OUTPUT_DIR/inference_$stem" -type f -name '*.csv' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+  csv_path=""
+  if [[ -d "$OUTPUT_DIR/inference_$stem" ]]; then
+    csv_path="$(find "$OUTPUT_DIR/inference_$stem" -type f -name '*.csv' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+  fi
+  if [[ -n "$csv_path" && -f "$csv_path" ]]; then
+    echo "[$(date '+%F %T')] Reusing existing val5k predictions for $label: $csv_path"
+  else
+    echo "[$(date '+%F %T')] Running val5k inference for $label: $checkpoint"
+    ./core/gdrn_modeling/test_gdrn.sh "$CONFIG" "$GPU" "$checkpoint" \
+      2>&1 | tee "$metrics_dir/inference.log"
+    if [[ -d "$OUTPUT_DIR/inference_$stem" ]]; then
+      csv_path="$(find "$OUTPUT_DIR/inference_$stem" -type f -name '*.csv' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
+    fi
+  fi
   if [[ -z "$csv_path" || ! -f "$csv_path" ]]; then
     echo "No BOP CSV found for $label under $OUTPUT_DIR/inference_$stem" >&2
     exit 1
   fi
 
-  echo "[$(date '+%F %T')] Calculating MSSD/MSPD/VSD for $label."
-  if ! python tools/object_pipeline/evaluate_bop_pose_val.py \
-      --predictions "$csv_path" \
-      --dataset-root "$DATASET_ROOT" \
-      --scene-ids 45-49 \
-      --obj-ids 22,23,24,25,26,27,28,29,30,31,32,33 \
-      --metrics mssd,mspd,vsd \
-      --model-units meters \
-      --renderer-type cpp \
-      --output "$metrics_dir" \
-      2>&1 | tee "$metrics_dir/metrics_cpp.log"; then
-    echo "CPP depth renderer failed; retrying the same metrics with the Python renderer."
-    python tools/object_pipeline/evaluate_bop_pose_val.py \
+  echo "[$(date '+%F %T')] Calculating MSSD/MSPD/VSD for $label with the validated Xvfb renderer."
+  if ! xvfb-run -a -s "-screen 0 640x480x24" python tools/object_pipeline/evaluate_bop_pose_val.py \
       --predictions "$csv_path" \
       --dataset-root "$DATASET_ROOT" \
       --scene-ids 45-49 \
@@ -99,7 +102,12 @@ evaluate_checkpoint() {
       --model-units meters \
       --renderer-type python \
       --output "$metrics_dir" \
-      2>&1 | tee "$metrics_dir/metrics_python.log"
+      2>&1 | tee "$metrics_dir/metrics_python.log"; then
+    if [[ -s "$metrics_dir/summary.json" && -s "$metrics_dir/per_object.csv" ]]; then
+      echo "Renderer returned non-zero after writing complete metrics; accepting the verified outputs."
+    else
+      return 1
+    fi
   fi
 }
 

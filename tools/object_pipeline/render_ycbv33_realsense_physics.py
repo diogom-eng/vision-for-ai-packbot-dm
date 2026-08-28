@@ -34,12 +34,14 @@ from render_ycbv_orange_extra_fruit_bop_pose_safe import (
 
 
 GENERAL_STYLES = (
-    ("tiles", "blue_white_wall"),
-    ("wood", "paper"),
-    ("concrete", "concrete"),
-    ("paper", "tiles"),
-    ("dark_mat", "concrete"),
+    ("bricks", "bricks"),
+    ("grass", "grass"),
+    ("tiles", "tiles"),
     ("lab_table", "blue_white_wall"),
+    ("wood", "paper"),
+    ("concrete", "blue_white_wall"),
+    ("dark_mat", "concrete"),
+    ("paper", "tiles"),
 )
 
 
@@ -48,6 +50,15 @@ def create_solid_material(name: str, rgba: list[float], roughness: float = 0.75)
     material.set_principled_shader_value("Base Color", rgba)
     material.set_principled_shader_value("Roughness", roughness)
     return material
+
+
+def create_box(name, scale, location, material, rigidbody=False):
+    obj = bproc.object.create_primitive("CUBE", scale=scale, location=location)
+    obj.set_name(name)
+    obj.replace_materials(material)
+    if rigidbody:
+        obj.enable_rigidbody(active=False, collision_shape="BOX", friction=0.85)
+    return obj
 
 
 def load_camera_profile(path: str) -> tuple[np.ndarray, int, int]:
@@ -71,47 +82,69 @@ def create_room(scene_mode: str, seed: int):
     else:
         floor_style, wall_style = GENERAL_STYLES[seed % len(GENERAL_STYLES)]
 
-    table = bproc.object.create_primitive(
-        "CUBE",
-        scale=[0.68, 0.43, 0.04],
-        location=[0.0, 0.0, -0.04],
+    if scene_mode == "lab":
+        table_half_x, table_half_y = 0.64, 0.42
+    else:
+        # The older general renderer used a broad floor and all 33 objects.
+        # This larger physical support preserves that composition without intersections.
+        table_half_x, table_half_y = 0.95, 0.64
+
+    table = create_box(
+        "physics_table",
+        [table_half_x, table_half_y, 0.035],
+        [0.0, 0.0, -0.035],
+        create_texture_material(f"{scene_mode}_table_mat", floor_style),
+        rigidbody=True,
     )
-    table.set_name("physics_table")
-    table.replace_materials(create_texture_material(f"{scene_mode}_table_mat", floor_style))
-    table.enable_rigidbody(active=False, collision_shape="BOX", friction=0.85)
 
     if scene_mode == "lab":
-        wall = bproc.object.create_primitive(
-            "CUBE", scale=[1.35, 0.025, 0.34], location=[0.0, 0.72, 0.34]
-        )
-        wall.set_name("lab_blue_wall")
-        wall.replace_materials(create_solid_material("lab_blue_wall_mat", [0.015, 0.12, 0.34, 1.0]))
-        upper_wall = bproc.object.create_primitive(
-            "CUBE", scale=[1.35, 0.025, 0.45], location=[0.0, 0.72, 1.13]
-        )
-        upper_wall.set_name("lab_white_wall")
-        upper_wall.replace_materials(create_solid_material("lab_white_wall_mat", [0.62, 0.64, 0.61, 1.0]))
+        blue = create_solid_material("lab_blue_wall_mat", [0.012, 0.085, 0.25, 1.0], 0.68)
+        off_white = create_solid_material("lab_white_wall_mat", [0.56, 0.57, 0.54, 1.0], 0.82)
+        robot_dark = create_solid_material("lab_robot_dark", [0.018, 0.022, 0.027, 1.0], 0.48)
+        edge_dark = create_solid_material("lab_table_edge", [0.025, 0.027, 0.026, 1.0], 0.75)
+        tape_green = create_solid_material("lab_green_tape", [0.015, 0.24, 0.19, 1.0], 0.84)
 
-        pedestal = bproc.object.create_primitive(
-            "CUBE", scale=[0.18, 0.12, 0.42], location=[0.0, 0.78, 0.45]
-        )
-        pedestal.set_name("lab_robot_pedestal")
-        pedestal.replace_materials(create_solid_material("lab_robot_dark", [0.025, 0.03, 0.035, 1.0], 0.55))
+        wall = create_box("lab_blue_wall", [1.35, 0.025, 0.34], [0.0, 0.72, 0.34], blue)
+        create_box("lab_upper_wall", [1.35, 0.025, 0.45], [0.0, 0.72, 1.13], off_white)
+        create_box("lab_robot_pedestal", [0.18, 0.12, 0.42], [0.0, 0.78, 0.45], robot_dark)
+
+        # Black table rim and legs visible in both uploaded lab views.
+        create_box("table_edge_front", [table_half_x, 0.012, 0.025], [0.0, -table_half_y, -0.035], edge_dark)
+        create_box("table_edge_back", [table_half_x, 0.012, 0.025], [0.0, table_half_y, -0.035], edge_dark)
+        create_box("table_edge_left", [0.012, table_half_y, 0.025], [-table_half_x, 0.0, -0.035], edge_dark)
+        create_box("table_edge_right", [0.012, table_half_y, 0.025], [table_half_x, 0.0, -0.035], edge_dark)
+        for index, (x, y) in enumerate(((-0.53, -0.31), (0.53, -0.31), (-0.53, 0.31), (0.53, 0.31))):
+            create_box(f"table_leg_{index}", [0.028, 0.028, 0.35], [x, y, -0.39], edge_dark)
+
+        # The green rectangular tape is a stable first-viewport cue in the rosbags.
+        tape_z = 0.003
+        tape_cx, tape_cy = 0.27, 0.055
+        tape_hx, tape_hy, tape_w = 0.20, 0.245, 0.007
+        create_box("green_tape_top", [tape_hx, tape_w, 0.0015], [tape_cx, tape_cy + tape_hy, tape_z], tape_green)
+        create_box("green_tape_bottom", [tape_hx, tape_w, 0.0015], [tape_cx, tape_cy - tape_hy, tape_z], tape_green)
+        create_box("green_tape_left", [tape_w, tape_hy, 0.0015], [tape_cx - tape_hx, tape_cy, tape_z], tape_green)
+        create_box("green_tape_right", [tape_w, tape_hy, 0.0015], [tape_cx + tape_hx, tape_cy, tape_z], tape_green)
+
         for side in (-1.0, 1.0):
             arm = bproc.object.create_primitive(
                 "CYLINDER",
-                radius=0.09,
-                depth=0.72,
-                location=[side * 0.79, 0.53, 0.42],
-                rotation=[0.0, math.radians(8.0 * side), 0.0],
+                radius=0.105,
+                depth=0.70,
+                location=[side * 0.79, 0.48, 0.48],
+                rotation=[0.0, math.radians(10.0 * side), 0.0],
             )
             arm.set_name(f"lab_robot_arm_{int(side)}")
-            arm.replace_materials(create_solid_material(f"lab_robot_red_{int(side)}", [0.32, 0.025, 0.018, 1.0], 0.5))
+            arm.replace_materials(create_solid_material(f"lab_robot_red_{int(side)}", [0.38, 0.018, 0.012, 1.0], 0.48))
+            joint = bproc.object.create_primitive(
+                "CYLINDER", radius=0.135, depth=0.19, location=[side * 0.75, 0.43, 0.25]
+            )
+            joint.set_name(f"lab_robot_joint_{int(side)}")
+            joint.replace_materials(robot_dark)
     else:
         wall = bproc.object.create_primitive(
             "PLANE",
-            size=2.6,
-            location=[0.0, 0.72, 0.72],
+            size=3.0,
+            location=[0.0, table_half_y + 0.02, 0.72],
             rotation=[math.radians(90.0), 0.0, 0.0],
         )
         wall.set_name("scene_back_wall")
@@ -120,10 +153,10 @@ def create_room(scene_mode: str, seed: int):
     # Invisible rails keep long simulations on the table without changing RGB.
     rails = []
     rail_defs = (
-        ([0.0, 0.445, 0.16], [0.72, 0.015, 0.16]),
-        ([0.0, -0.445, 0.16], [0.72, 0.015, 0.16]),
-        ([0.695, 0.0, 0.16], [0.015, 0.43, 0.16]),
-        ([-0.695, 0.0, 0.16], [0.015, 0.43, 0.16]),
+        ([0.0, table_half_y + 0.015, 0.16], [table_half_x + 0.03, 0.015, 0.16]),
+        ([0.0, -table_half_y - 0.015, 0.16], [table_half_x + 0.03, 0.015, 0.16]),
+        ([table_half_x + 0.015, 0.0, 0.16], [0.015, table_half_y, 0.16]),
+        ([-table_half_x - 0.015, 0.0, 0.16], [0.015, table_half_y, 0.16]),
     )
     for index, (location, scale) in enumerate(rail_defs):
         rail = bproc.object.create_primitive("CUBE", scale=scale, location=location)
@@ -193,15 +226,19 @@ def load_target_objects(args):
     return targets, extra_objs, fruit_objs
 
 
-def spawn_layout(objects) -> None:
+def spawn_layout(objects, scene_mode: str) -> None:
     columns = 7
     rows = int(math.ceil(len(objects) / columns))
     cells = []
     for index in range(len(objects)):
         col = index % columns
         row = index // columns
-        x = np.interp(col, [0, columns - 1], [-0.56, 0.56])
-        y = np.interp(row, [0, max(rows - 1, 1)], [-0.32, 0.32])
+        if scene_mode == "lab":
+            x_limits, y_limits = (-0.50, 0.50), (-0.31, 0.31)
+        else:
+            x_limits, y_limits = (-0.80, 0.80), (-0.50, 0.50)
+        x = np.interp(col, [0, columns - 1], x_limits)
+        y = np.interp(row, [0, max(rows - 1, 1)], y_limits)
         cells.append(np.array([x, y], dtype=np.float32))
     random.shuffle(cells)
     random.shuffle(objects)
@@ -221,14 +258,23 @@ def spawn_layout(objects) -> None:
 
 def sample_camera(scene_mode: str, target: np.ndarray) -> np.ndarray:
     if scene_mode == "lab":
-        azimuth = random.uniform(math.radians(-112.0), math.radians(-68.0))
-        elevation = random.uniform(math.radians(48.0), math.radians(68.0))
-        distance = random.uniform(1.05, 1.42)
+        # Two calibrated families reproduce the overhead and frontal lab rosbags.
+        if random.random() < 0.62:
+            location = np.array(
+                [random.uniform(-0.16, 0.16), random.uniform(-1.18, -0.90), random.uniform(1.15, 1.48)],
+                dtype=np.float32,
+            )
+        else:
+            location = np.array(
+                [random.uniform(-0.12, 0.12), random.uniform(-1.52, -1.18), random.uniform(0.72, 0.96)],
+                dtype=np.float32,
+            )
         inplane_limit = math.radians(2.0)
+        return look_at(target, location, inplane_limit)
     else:
         azimuth = random.uniform(-math.pi, math.pi)
-        elevation = random.uniform(math.radians(30.0), math.radians(74.0))
-        distance = random.uniform(0.95, 1.75)
+        elevation = random.uniform(math.radians(32.0), math.radians(70.0))
+        distance = random.uniform(1.38, 2.05)
         inplane_limit = math.radians(7.0)
     location = np.array(
         [
@@ -269,6 +315,9 @@ def main() -> None:
     random.seed(args.seed)
     np.random.seed(args.seed)
     bproc.init()
+    # Preserve texture colour under Blender 4.2/AgX instead of clipping bright surfaces.
+    bpy.context.scene.view_settings.exposure = -0.65
+    bpy.context.scene.view_settings.gamma = 1.0
     if args.gpu_only:
         bproc.renderer.set_render_devices(desired_gpu_device_type="OPTIX", desired_gpu_ids=[0])
     bproc.renderer.set_max_amount_of_samples(args.render_samples)
@@ -289,21 +338,21 @@ def main() -> None:
 
     light = bproc.types.Light()
     light.set_type("AREA")
-    light.set_radius(0.9)
+    light.set_radius(1.45)
 
     poses_by_object = {obj: [] for obj in targets}
     layout_count = args.num_images // args.views_per_layout
     for layout_index in range(layout_count):
         print(f"Physics layout {layout_index + 1}/{layout_count}")
-        spawn_layout(list(targets))
+        spawn_layout(list(targets), args.scene_mode)
         bproc.object.simulate_physics_and_fix_final_poses(
             min_simulation_time=args.physics_min_time,
             max_simulation_time=args.physics_max_time,
             check_object_interval=1.0,
             object_stopped_location_threshold=0.008,
             object_stopped_rotation_threshold=0.08,
-            substeps_per_frame=8,
-            solver_iters=12,
+            substeps_per_frame=16,
+            solver_iters=24,
         )
         for obj in targets:
             poses_by_object[obj].append(
@@ -328,16 +377,16 @@ def main() -> None:
             bproc.camera.add_camera_pose(sample_camera(args.scene_mode, target), frame=frame)
             if args.scene_mode == "lab":
                 light.set_location(
-                    [random.uniform(-0.35, 0.35), random.uniform(-0.25, 0.25), random.uniform(1.25, 1.85)],
+                    [random.uniform(-0.30, 0.30), random.uniform(-0.18, 0.22), random.uniform(1.35, 1.75)],
                     frame=frame,
                 )
-                light.set_energy(random.uniform(140.0, 320.0), frame=frame)
+                light.set_energy(random.uniform(75.0, 170.0), frame=frame)
             else:
                 light.set_location(
                     np.random.uniform([-0.9, -0.8, 0.8], [0.9, 0.8, 2.2]).tolist(),
                     frame=frame,
                 )
-                light.set_energy(random.uniform(260.0, 1050.0), frame=frame)
+                light.set_energy(random.uniform(110.0, 420.0), frame=frame)
 
     bpy.context.scene.rigidbody_world.enabled = False
     bproc.renderer.enable_depth_output(activate_antialiasing=False)

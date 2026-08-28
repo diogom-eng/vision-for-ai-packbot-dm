@@ -32,6 +32,24 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset-root", type=Path, default=Path("datasets/BOP_DATASETS/ycbv33_realsense_physics_50000/train_pbr"))
     parser.add_argument("--camera-profile", type=Path, default=Path("configs/camera/camera_profile_realsense_lab.json"))
+    parser.add_argument(
+        "--yolo-config",
+        type=Path,
+        default=Path(
+            "configs/yolox/bop_pbr/"
+            "yolox_x_640_augCozyAAEhsv_ranger_30_epochs_"
+            "ycbv33_realsense_physics_train45k_val5k_bs32.py"
+        ),
+    )
+    parser.add_argument(
+        "--gdrn-config",
+        type=Path,
+        default=Path(
+            "configs/gdrn/ycbvNewPbr/"
+            "convnext_AugCosyAAEGray_DMask_amodalClipBox_classAware_ycbv_new/"
+            "new_objects_12_realsense_physics_45k_authors40e.py"
+        ),
+    )
     parser.add_argument("--require-xyz", action="store_true")
     parser.add_argument("--expected-images", type=int, default=50000)
     parser.add_argument("--expected-scenes", type=int, default=50)
@@ -89,8 +107,8 @@ def main() -> None:
         Path("datasets/BOP_DATASETS/ycbv_orange_centered/models/fps_points.pkl"),
         Path("datasets/BOP_DATASETS/ycbv_extra_objects/models/fps_points.pkl"),
         Path("datasets/BOP_DATASETS/ycbv_fruit_objects/models/fps_points.pkl"),
-        Path("configs/yolox/bop_pbr/yolox_x_640_augCozyAAEhsv_ranger_30_epochs_ycbv33_realsense_physics_train45k_val5k_bs32.py"),
-        Path("configs/gdrn/ycbvNewPbr/convnext_AugCosyAAEGray_DMask_amodalClipBox_classAware_ycbv_new/new_objects_12_realsense_physics_45k_authors40e.py"),
+        args.yolo_config,
+        args.gdrn_config,
     ]
     for path in required_files:
         if not path.is_file():

@@ -2,6 +2,113 @@
 
 This repo provides code and models for GDRNPP_BOP2022, **winner (most of the awards) of the BOP Challenge 2022 at ECCV'22 [[slides](http://cmp.felk.cvut.cz/sixd/workshop_2022/slides/bop_challenge_2022_results.pdf)]**.
 
+## Custom 33-Object Research Pipeline
+
+This workspace extends YCBV from 21 to 33 objects and contains the synthetic
+rendering, YOLOX detection, GDRNPP pose estimation, RGB-D inference, validation,
+and rosbag tooling developed for the laboratory experiments.
+
+### Current detector baseline
+
+The official 21-object `ycbv_bop_test` is the external detector gate. The
+original synthetic baseline is:
+
+| AP | AP50 | AP75 | APs | APm | APl |
+|---:|---:|---:|---:|---:|---:|
+| 77.698 | 96.212 | 90.779 | 39.836 | 68.073 | 82.067 |
+
+The first `ycbv33_hybrid_physics_50000` detector must not be used as the new
+baseline. Its best retained synthetic-validation checkpoint (epoch 15) obtained
+only `AP=13.560` on the official real YCBV test. Inspection showed that this
+render changed camera intrinsics, field of view, camera distance, object scale,
+scene geometry, and validation distribution at the same time as physics was
+introduced. In the general split, 21.5% of RGB frames had no visible annotated
+object. Median visible YCBV box area fell from 6440 px2 in the previous custom
+render to 1254 px2, compared with 12017 px2 in official YCBV PBR. Physics itself
+was therefore not isolated as the cause.
+
+### Next 50k dataset
+
+Generate 50,000 accepted images, split by domain before training:
+
+| Split | Images | Scene | Camera intrinsics |
+|---|---:|---|---|
+| Train A | 30,000 | Author-like tiles, grass, tables, and clutter, with physics | YCBV/author |
+| Train B | 10,000 | Laboratory appearance, with physics | YCBV/author |
+| Train C | 5,000 | Laboratory appearance matching the real setup | RealSense |
+| Validation | 5,000 | Stratified mixture: 3000 A, 1000 B, 1000 C | Matching each domain |
+
+Physics is limited to useful physical realism: gravity, rigid-body settling,
+collision handling, plausible occlusion, and prevention of mesh
+interpenetration. It must not silently alter the proven author-like camera and
+object-scale distribution.
+
+Every rendered frame must pass these gates before it enters the dataset:
+
+- at least one valid visible target and no camera blocked by a wall;
+- balanced exposure of all 33 classes;
+- valid visible mask and bounding box, with a configurable minimum apparent size;
+- camera-facing table/scene and valid depth;
+- no unresolved object interpenetration after physics simulation;
+- independent seeds, layouts, and poses for training and validation;
+- saved per-domain statistics for empty frames, class counts, visibility, and box-area quantiles.
+
+Checkpoint selection must report overall and per-object metrics for each
+synthetic validation domain. Every retained detector checkpoint must also be
+tested on the untouched official `ycbv_bop_test`; selected checkpoints are then
+tested on the same annotated real laboratory frames.
+
+### Server operation
+
+Connect to the training server:
+
+```bash
+ssh -p 2215 diogo_martins@REDACTED_LAB_IPV6
+cd ~/projects/gdrnpp_bop2022
+source /workspace/miniconda/etc/profile.d/conda.sh
+conda activate gdrnpp
+```
+
+Long renders and training runs must execute inside `tmux` so they continue when
+the client computer is disconnected or powered off:
+
+```bash
+tmux new -s gdrnpp_queue
+# Start the render/training command inside the session.
+# Detach with Ctrl-b followed by d.
+tmux attach -t gdrnpp_queue
+tmux ls
+```
+
+Useful monitoring commands:
+
+```bash
+watch -n 1 nvidia-smi
+watch -n 10 'df -h /workspace /media'
+tail -f logs/<run-name>.log
+```
+
+The machine running `tmux` and the training process must remain powered on. The
+PC used only to open the SSH connection may be switched off after detaching.
+
+### Private source backups
+
+Datasets, checkpoints, videos, rosbags, caches, and build products are excluded.
+Create clean source snapshots with:
+
+```bash
+# PC Lab
+bash tools/private_backup_snapshot.sh \
+  https://github.com/flashbanggreg-eng/gdrnpp-bop2022-lab-private.git lab
+
+# Server (run on the server)
+bash tools/private_backup_snapshot.sh \
+  git@github.com:flashbanggreg-eng/gdrnpp-bop2022-server-private.git server
+```
+
+These private repositories are recovery snapshots. The upstream `origin`
+remains the authors' repository and must not receive experimental pushes.
+
 
 ## News
 
@@ -124,4 +231,3 @@ If you use GDRNPP in your research, please use the following BibTeX entries.
     pages     = {16611-16621}
 }
 ```
-

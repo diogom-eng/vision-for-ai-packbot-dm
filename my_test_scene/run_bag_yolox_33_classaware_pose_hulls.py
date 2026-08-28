@@ -209,6 +209,45 @@ def parse_args():
             "pose whenever its projected geometry is more consistent with the detection."
         ),
     )
+    parser.add_argument(
+        "--stable-support-obj-ids",
+        default=None,
+        help=(
+            "Optional comma-separated custom IDs whose rotation is ranked against "
+            "mesh-derived stable poses when the object is resting on the observed table. "
+            "Intended for asymmetric tabletop objects such as the half egg carton and pear."
+        ),
+    )
+    parser.add_argument(
+        "--stable-support-max-center-height",
+        type=float,
+        default=0.22,
+        help="Maximum object-center height above the depth-estimated table plane in metres.",
+    )
+    parser.add_argument(
+        "--stable-support-max-translation-shift",
+        type=float,
+        default=0.07,
+        help="Maximum translation correction allowed while placing a stable pose on the table.",
+    )
+    parser.add_argument(
+        "--stable-support-max-quality-drop",
+        type=float,
+        default=0.12,
+        help="Maximum projected detection-consistency drop accepted for a stable pose.",
+    )
+    parser.add_argument(
+        "--stable-support-temporal-weight",
+        type=float,
+        default=0.45,
+        help="Penalty applied to stable-pose rotation changes relative to the matched track.",
+    )
+    parser.add_argument(
+        "--stable-support-max-rotation-jump-deg",
+        type=float,
+        default=35.0,
+        help="Maximum unconfirmed stable-pose rotation jump relative to a mature track.",
+    )
     parser.add_argument("--extra-obj-ids", default="22,23,24,25,26,27,28,29,30,31,32,33")
     parser.add_argument("--new-objects-only", action="store_true", help="Skip the official YCBV21 pose model to reduce VRAM usage.")
     parser.add_argument(
@@ -235,6 +274,14 @@ def parse_args():
         type=int,
         default=2,
         help="Number of rendered-vs-observed depth translation refinement iterations.",
+    )
+    parser.add_argument(
+        "--sensor-depth-obj-ids",
+        default=None,
+        help=(
+            "Optional comma-separated object IDs whose translation may be corrected by "
+            "--depth-refine sensor. By default all inferred objects are eligible."
+        ),
     )
     parser.add_argument(
         "--save-results-json",
@@ -275,6 +322,52 @@ def parse_args():
     parser.add_argument("--max-dets-per-class", type=int, default=1)
     parser.add_argument("--det-class-agnostic-nms", action="store_true")
     parser.add_argument("--det-keep-single-instance", action="store_true")
+    parser.add_argument(
+        "--class-hysteresis-groups",
+        default=None,
+        help=(
+            "Optional semicolon-separated groups of detector object IDs whose labels may "
+            "temporarily be confused, for example '22,27;31,32'. A spatially matched, "
+            "confirmed track keeps its previous class until the new class is observed for "
+            "--class-switch-confirm-frames consecutive updates."
+        ),
+    )
+    parser.add_argument(
+        "--class-switch-confirm-frames",
+        type=int,
+        default=3,
+        help="Consecutive spatial matches required before changing a tracked object's class.",
+    )
+    parser.add_argument(
+        "--class-lock-min-hits",
+        type=int,
+        default=0,
+        help=(
+            "Permanently preserve the class of a spatially matched track after this many "
+            "updates. Zero disables class locking. The track may still expire normally."
+        ),
+    )
+    parser.add_argument(
+        "--class-hysteresis-min-iou",
+        type=float,
+        default=0.30,
+        help="Minimum bbox IoU for cross-class identity hysteresis.",
+    )
+    parser.add_argument(
+        "--class-hysteresis-max-center-dist",
+        type=float,
+        default=0.20,
+        help="Maximum normalized center distance for cross-class identity hysteresis.",
+    )
+    parser.add_argument(
+        "--class-hysteresis-duplicate-iou",
+        type=float,
+        default=0.70,
+        help=(
+            "Suppress overlapping detections with different labels from the same confusion "
+            "group when their IoU exceeds this value."
+        ),
+    )
     parser.add_argument("--ycbv-use-pnp", action="store_true", help="Use PnP from predicted XYZ for the original 21 YCBV objects.")
     parser.add_argument("--orange-use-pnp", action="store_true")
     parser.add_argument("--keep-bad-orange-pose", action="store_true", help="Draw orange pose even if it fails the pose-vs-detection filters.")
@@ -349,6 +442,14 @@ def parse_args():
     )
     parser.add_argument("--translation-ema-alpha", type=float, default=0.35)
     parser.add_argument("--rotation-slerp-alpha", type=float, default=0.35)
+    parser.add_argument(
+        "--rotation-gate-obj-ids",
+        default=None,
+        help="Comma-separated IDs whose large frame-to-frame rotation jumps require confirmation.",
+    )
+    parser.add_argument("--rotation-gate-max-jump-deg", type=float, default=40.0)
+    parser.add_argument("--rotation-gate-confirm-frames", type=int, default=3)
+    parser.add_argument("--rotation-gate-confirm-angle-deg", type=float, default=18.0)
     parser.add_argument("--static-translation-thr", type=float, default=0.005)
     parser.add_argument("--static-rotation-thr-deg", type=float, default=3.0)
     parser.add_argument("--mug-obj-id", type=int, default=14)
@@ -404,6 +505,16 @@ def _parse_roi_csv(raw_value):
     if len(values) != 4:
         raise ValueError(f"ROI must have 4 comma-separated values, got: {raw_value}")
     return values
+
+
+def parse_obj_id_csv(raw_value):
+    if raw_value is None:
+        return set()
+    return {
+        int(value)
+        for value in str(raw_value).split(",")
+        if value.strip()
+    }
 
 
 def resolve_table_roi(args, image_w, image_h):
@@ -496,6 +607,32 @@ def validate_paths(args):
             raise ValueError(
                 "--det-track-score-thr must be between 0 and --det-score-thr"
             )
+    if int(args.class_switch_confirm_frames) < 1:
+        raise ValueError("--class-switch-confirm-frames must be >= 1")
+    if int(args.class_lock_min_hits) < 0:
+        raise ValueError("--class-lock-min-hits must be >= 0")
+    if not 0.0 <= float(args.class_hysteresis_min_iou) <= 1.0:
+        raise ValueError("--class-hysteresis-min-iou must be in [0, 1]")
+    if float(args.class_hysteresis_max_center_dist) < 0.0:
+        raise ValueError("--class-hysteresis-max-center-dist must be >= 0")
+    if not 0.0 <= float(args.class_hysteresis_duplicate_iou) <= 1.0:
+        raise ValueError("--class-hysteresis-duplicate-iou must be in [0, 1]")
+    if float(args.stable_support_max_center_height) <= 0.0:
+        raise ValueError("--stable-support-max-center-height must be > 0")
+    if float(args.stable_support_max_translation_shift) <= 0.0:
+        raise ValueError("--stable-support-max-translation-shift must be > 0")
+    if float(args.stable_support_max_quality_drop) < 0.0:
+        raise ValueError("--stable-support-max-quality-drop must be >= 0")
+    if float(args.stable_support_temporal_weight) < 0.0:
+        raise ValueError("--stable-support-temporal-weight must be >= 0")
+    if float(args.stable_support_max_rotation_jump_deg) <= 0.0:
+        raise ValueError("--stable-support-max-rotation-jump-deg must be > 0")
+    if float(args.rotation_gate_max_jump_deg) <= 0.0:
+        raise ValueError("--rotation-gate-max-jump-deg must be > 0")
+    if int(args.rotation_gate_confirm_frames) < 1:
+        raise ValueError("--rotation-gate-confirm-frames must be >= 1")
+    if float(args.rotation_gate_confirm_angle_deg) <= 0.0:
+        raise ValueError("--rotation-gate-confirm-angle-deg must be > 0")
     required_names = [
         "bag",
         "yolo_config",
@@ -527,6 +664,36 @@ def validate_paths(args):
     unknown_pnp_ids = sorted(custom_pnp_obj_ids - set(CUSTOM_OBJS))
     if unknown_pnp_ids:
         raise ValueError(f"Unknown --custom-pnp-obj-ids: {unknown_pnp_ids}")
+    stable_support_obj_ids = parse_obj_id_csv(args.stable_support_obj_ids)
+    rotation_gate_obj_ids = parse_obj_id_csv(args.rotation_gate_obj_ids)
+    unknown_support_ids = sorted(stable_support_obj_ids - set(CUSTOM_OBJS))
+    if unknown_support_ids:
+        raise ValueError(
+            f"Unknown --stable-support-obj-ids: {unknown_support_ids}"
+        )
+    unknown_rotation_gate_ids = sorted(rotation_gate_obj_ids - set(CUSTOM_OBJS))
+    if unknown_rotation_gate_ids:
+        raise ValueError(
+            f"Unknown --rotation-gate-obj-ids: {unknown_rotation_gate_ids}"
+        )
+    known_obj_ids = set(YCBV21_OBJS) | set(CUSTOM_OBJS)
+    for group in parse_class_hysteresis_groups(args.class_hysteresis_groups):
+        unknown_group_ids = sorted(group - known_obj_ids)
+        if unknown_group_ids:
+            raise ValueError(
+                f"Unknown IDs in --class-hysteresis-groups: {unknown_group_ids}"
+            )
+    if args.sensor_depth_obj_ids is not None:
+        sensor_depth_obj_ids = {
+            int(value)
+            for value in args.sensor_depth_obj_ids.split(",")
+            if value.strip()
+        }
+        unknown_depth_ids = sorted(
+            sensor_depth_obj_ids - (set(YCBV21_OBJS) | set(CUSTOM_OBJS))
+        )
+        if unknown_depth_ids:
+            raise ValueError(f"Unknown --sensor-depth-obj-ids: {unknown_depth_ids}")
     model_paths = get_custom_model_paths(args)
     for obj_id, model_path in model_paths.items():
         if obj_id in selected_extra_ids and not osp.isfile(model_path):
@@ -604,6 +771,7 @@ def refine_pose_translations_from_sensor_depth(
     depth_scale_m,
     camera_K,
     mesh_vertices_cache,
+    allowed_obj_ids=None,
 ):
     if depth_raw is None or depth_scale_m is None:
         return
@@ -611,7 +779,10 @@ def refine_pose_translations_from_sensor_depth(
     image_h, image_w = depth_raw.shape[:2]
     K_inv = np.linalg.inv(np.asarray(camera_K, dtype=np.float64))
     for res in results:
-        vertices = mesh_vertices_cache.get(int(res["obj_id"]))
+        obj_id = int(res["obj_id"])
+        if allowed_obj_ids is not None and obj_id not in allowed_obj_ids:
+            continue
+        vertices = mesh_vertices_cache.get(obj_id)
         if vertices is None:
             continue
 
@@ -658,14 +829,30 @@ def refine_pose_translations_from_sensor_depth(
         ray /= ray[2]
         old_translation = np.asarray(res["t"], dtype=np.float64).reshape(3)
         new_translation = ray * center_z
-        res["t"] = new_translation.astype(np.float32)
-        res["depth_translation"] = {
+        depth_info = {
             "method": "sensor_bbox",
             "valid_pixels": int(depth_values.size),
             "surface_z_m": surface_z,
             "center_z_m": center_z,
             "delta_m": float(np.linalg.norm(new_translation - old_translation)),
         }
+        old_quality = pose_projection_quality(res, vertices, camera_K)
+        candidate = dict(res)
+        candidate["t"] = new_translation.astype(np.float32)
+        new_quality = pose_projection_quality(candidate, vertices, camera_K)
+        depth_info["projection_quality_before"] = float(old_quality)
+        depth_info["projection_quality_after"] = float(new_quality)
+
+        # Sensor depth is a translation cue, not permission to replace a pose
+        # with a hypothesis that agrees less with its originating detection.
+        if not np.isfinite(new_quality) or new_quality + 0.05 < old_quality:
+            depth_info["accepted"] = False
+            res["depth_translation"] = depth_info
+            continue
+
+        depth_info["accepted"] = True
+        res["t"] = new_translation.astype(np.float32)
+        res["depth_translation"] = depth_info
 
 
 def _robust_log_stats(values):
@@ -851,7 +1038,7 @@ def filter_single_object_for_gdrn(det_out, obj_id, tracks, priors, image_hw, arg
 
 
 def apply_detection_hysteresis(det_out, tracks, args):
-    """Keep weak detections only when they match an already confirmed track."""
+    """Apply score and optional class-label hysteresis to detector outputs."""
     if det_out is None or not det_out or det_out[0] is None or det_out[0].numel() == 0:
         return det_out
 
@@ -870,19 +1057,22 @@ def apply_detection_hysteresis(det_out, tracks, args):
         if int(track["hits"]) >= int(args.track_min_hits)
         and int(track["missed"]) <= int(args.track_max_missed)
     ]
+    detections = [detection.clone() for detection in det_out[0]]
+    detections = stabilize_confusion_group_detections(
+        detections,
+        confirmed_tracks,
+        args,
+    )
     kept = []
-    for detection in det_out[0]:
+    for detection in detections:
         score = float(detection[4].item() * detection[5].item())
-        if score >= entry_threshold:
-            kept.append(detection)
-            continue
         if score < continuation_threshold:
             continue
 
         obj_id = int(detection[6].item()) + 1
         bbox = detection[:4].detach().cpu().numpy().astype(np.float32)
         continuation_candidate = {"obj_id": obj_id, "bbox": bbox}
-        if any(
+        matches_confirmed_class = any(
             compute_track_match_score(
                 track,
                 continuation_candidate,
@@ -891,12 +1081,180 @@ def apply_detection_hysteresis(det_out, tracks, args):
             )
             is not None
             for track in confirmed_tracks
-        ):
-            kept.append(detection)
+        )
+        if score < entry_threshold and not matches_confirmed_class:
+            continue
+
+        kept.append(detection)
 
     if not kept:
         return [None]
     return [torch.stack(kept)]
+
+
+def stabilize_confusion_group_detections(detections, confirmed_tracks, args):
+    groups = parse_class_hysteresis_groups(args.class_hysteresis_groups)
+    if not groups or not detections:
+        return detections
+
+    suppressed = set()
+    assigned = set()
+    for group in groups:
+        group_tracks = sorted(
+            (track for track in confirmed_tracks if int(track["obj_id"]) in group),
+            key=lambda track: (int(track["hits"]), -int(track["missed"])),
+            reverse=True,
+        )
+        group_indices = [
+            index
+            for index, detection in enumerate(detections)
+            if int(detection[6].item()) + 1 in group
+        ]
+
+        for track in group_tracks:
+            eligible = []
+            for index in group_indices:
+                if index in suppressed or index in assigned:
+                    continue
+                detection = detections[index]
+                bbox = detection[:4].detach().cpu().numpy().astype(np.float32)
+                spatial_score = compute_cross_class_spatial_score(
+                    track,
+                    bbox,
+                    min_iou=float(args.class_hysteresis_min_iou),
+                    max_center_dist=float(args.class_hysteresis_max_center_dist),
+                )
+                if spatial_score is None:
+                    continue
+                obj_id = int(detection[6].item()) + 1
+                det_score = float(detection[4].item() * detection[5].item())
+                same_class_bonus = 2.0 if obj_id == int(track["obj_id"]) else 0.0
+                eligible.append(
+                    (same_class_bonus + spatial_score + 0.05 * det_score, index)
+                )
+
+            if not eligible:
+                continue
+            _, selected_index = max(eligible, key=lambda item: item[0])
+            assigned.add(selected_index)
+            selected = detections[selected_index]
+            observed_obj_id = int(selected[6].item()) + 1
+            previous_obj_id = int(track["obj_id"])
+
+            selected_bbox = selected[:4].detach().cpu().numpy().astype(np.float32)
+            for _, other_index in eligible:
+                if other_index == selected_index:
+                    continue
+                other = detections[other_index]
+                other_obj_id = int(other[6].item()) + 1
+                if other_obj_id == observed_obj_id:
+                    continue
+                other_bbox = other[:4].detach().cpu().numpy().astype(np.float32)
+                if compute_bbox_iou(selected_bbox, other_bbox) >= float(
+                    args.class_hysteresis_duplicate_iou
+                ):
+                    suppressed.add(other_index)
+
+            if observed_obj_id == previous_obj_id:
+                track["pending_class_obj_id"] = None
+                track["pending_class_count"] = 0
+                continue
+
+            # A tracked physical instance cannot turn into another class. Once
+            # its identity has accumulated enough evidence, keep that identity
+            # until the track expires and a genuinely new track is created.
+            if int(args.class_lock_min_hits) > 0 and int(track["hits"]) >= int(
+                args.class_lock_min_hits
+            ):
+                selected[6] = previous_obj_id - 1
+                track["pending_class_obj_id"] = None
+                track["pending_class_count"] = 0
+                continue
+
+            if track.get("pending_class_obj_id") == observed_obj_id:
+                track["pending_class_count"] = int(
+                    track.get("pending_class_count", 0)
+                ) + 1
+            else:
+                track["pending_class_obj_id"] = observed_obj_id
+                track["pending_class_count"] = 1
+
+            if int(track["pending_class_count"]) < int(
+                args.class_switch_confirm_frames
+            ):
+                selected[6] = previous_obj_id - 1
+            else:
+                track["obj_id"] = observed_obj_id
+                track["pending_class_obj_id"] = None
+                track["pending_class_count"] = 0
+
+        # Before a track exists, avoid creating two identities for essentially
+        # the same box solely because class-wise NMS retained two labels.
+        remaining = [
+            index
+            for index in group_indices
+            if index not in suppressed and index not in assigned
+        ]
+        remaining.sort(
+            key=lambda index: float(
+                detections[index][4].item() * detections[index][5].item()
+            ),
+            reverse=True,
+        )
+        for pos, index in enumerate(remaining):
+            if index in suppressed:
+                continue
+            bbox = detections[index][:4].detach().cpu().numpy().astype(np.float32)
+            obj_id = int(detections[index][6].item()) + 1
+            for other_index in remaining[pos + 1 :]:
+                if other_index in suppressed:
+                    continue
+                other_obj_id = int(detections[other_index][6].item()) + 1
+                if other_obj_id == obj_id:
+                    continue
+                other_bbox = (
+                    detections[other_index][:4]
+                    .detach()
+                    .cpu()
+                    .numpy()
+                    .astype(np.float32)
+                )
+                if compute_bbox_iou(bbox, other_bbox) >= float(
+                    args.class_hysteresis_duplicate_iou
+                ):
+                    suppressed.add(other_index)
+
+    return [
+        detection
+        for index, detection in enumerate(detections)
+        if index not in suppressed
+    ]
+
+
+def parse_class_hysteresis_groups(value):
+    if not value:
+        return []
+    groups = []
+    for raw_group in value.split(";"):
+        group = {int(item) for item in raw_group.split(",") if item.strip()}
+        if len(group) >= 2:
+            groups.append(group)
+    return groups
+
+
+def compute_cross_class_spatial_score(track, bbox, min_iou, max_center_dist):
+    track_bbox = np.asarray(track["bbox"], dtype=np.float32)
+    bbox = np.asarray(bbox, dtype=np.float32)
+    bbox_iou = compute_bbox_iou(track_bbox, bbox)
+    track_center = 0.5 * (track_bbox[:2] + track_bbox[2:])
+    bbox_center = 0.5 * (bbox[:2] + bbox[2:])
+    track_w = max(float(track_bbox[2] - track_bbox[0]), 1.0)
+    track_h = max(float(track_bbox[3] - track_bbox[1]), 1.0)
+    norm = max(float(np.hypot(track_w, track_h)), 1.0)
+    center_dist = float(np.linalg.norm(track_center - bbox_center)) / norm
+    if bbox_iou < min_iou or center_dist > max_center_dist:
+        return None
+    return bbox_iou - 0.5 * center_dist
 
 
 def build_direct_pose_alternatives(cur_res, out_dict, pnp_obj_ids):
@@ -961,6 +1319,345 @@ def apply_pnp_direct_fallback(cur_res, direct_alternatives, mesh_vertices_cache,
         else:
             pnp["pose_source"] = "pnp"
     return fallback_count
+
+
+def estimate_table_plane_from_depth(depth_raw, depth_scale_m, K, roi_xyxy):
+    """Estimate the dominant tabletop plane as n.x + d = 0, with n facing the camera."""
+    if depth_raw is None or depth_scale_m is None:
+        return None
+    image_h, image_w = depth_raw.shape[:2]
+    if roi_xyxy is None:
+        x1, y1, x2, y2 = 0, 0, image_w, image_h
+    else:
+        x1, y1, x2, y2 = roi_xyxy
+
+    stride = max(4, int(round(min(x2 - x1, y2 - y1) / 90.0)))
+    ys, xs = np.mgrid[y1:y2:stride, x1:x2:stride]
+    z = depth_raw[ys, xs].astype(np.float64) * float(depth_scale_m)
+    valid = np.isfinite(z) & (z > 0.25) & (z < 2.5)
+    if int(np.count_nonzero(valid)) < 500:
+        return None
+
+    xs = xs[valid].astype(np.float64)
+    ys = ys[valid].astype(np.float64)
+    z = z[valid]
+    fx, fy = float(K[0, 0]), float(K[1, 1])
+    cx, cy = float(K[0, 2]), float(K[1, 2])
+    points = np.column_stack(((xs - cx) * z / fx, (ys - cy) * z / fy, z))
+
+    rng = np.random.default_rng(4107)
+    best_mask = None
+    best_count = 0
+    threshold_m = 0.008
+    for _ in range(160):
+        sample = points[rng.choice(points.shape[0], size=3, replace=False)]
+        normal = np.cross(sample[1] - sample[0], sample[2] - sample[0])
+        norm = float(np.linalg.norm(normal))
+        if norm < 1e-8:
+            continue
+        normal /= norm
+        if abs(float(normal[2])) < 0.35:
+            continue
+        offset = -float(normal @ sample[0])
+        mask = np.abs(points @ normal + offset) < threshold_m
+        count = int(np.count_nonzero(mask))
+        if count > best_count:
+            best_count = count
+            best_mask = mask
+    if best_mask is None or best_count < max(250, int(0.18 * points.shape[0])):
+        return None
+
+    inliers = points[best_mask]
+    center = np.mean(inliers, axis=0)
+    _, _, vh = np.linalg.svd(inliers - center, full_matrices=False)
+    normal = vh[-1]
+    normal /= np.linalg.norm(normal)
+    if normal[2] > 0.0:
+        normal = -normal
+    offset = -float(normal @ center)
+    residual = np.abs(inliers @ normal + offset)
+    return {
+        "normal": normal.astype(np.float64),
+        "offset": offset,
+        "inliers": int(inliers.shape[0]),
+        "residual_median": float(np.median(residual)),
+    }
+
+
+def build_stable_pose_cache(mesh_vertices_cache, obj_ids):
+    if not obj_ids:
+        return {}
+    import trimesh
+
+    cache = {}
+    for obj_id in sorted(obj_ids):
+        vertices = mesh_vertices_cache.get(int(obj_id))
+        if vertices is None or len(vertices) < 4:
+            continue
+        hull = trimesh.Trimesh(vertices=np.asarray(vertices), process=False).convex_hull
+        transforms, probabilities = hull.compute_stable_poses(
+            n_samples=1,
+            sigma=0.0,
+        )
+        keep = [
+            (transform[:3, :3].astype(np.float64), float(probability))
+            for transform, probability in zip(transforms, probabilities)
+            if float(probability) >= 0.04
+        ][:6]
+        if keep:
+            cache[int(obj_id)] = keep
+    return cache
+
+
+def rotation_angle_rad(rotation_a, rotation_b):
+    delta = np.asarray(rotation_a).T @ np.asarray(rotation_b)
+    cosine = np.clip((float(np.trace(delta)) - 1.0) * 0.5, -1.0, 1.0)
+    return float(np.arccos(cosine))
+
+
+def rotation_about_axis(axis, angle):
+    axis = np.asarray(axis, dtype=np.float64)
+    axis /= np.linalg.norm(axis)
+    skew = np.array(
+        [
+            [0.0, -axis[2], axis[1]],
+            [axis[2], 0.0, -axis[0]],
+            [-axis[1], axis[0], 0.0],
+        ],
+        dtype=np.float64,
+    )
+    return (
+        np.eye(3)
+        + np.sin(angle) * skew
+        + (1.0 - np.cos(angle)) * (skew @ skew)
+    )
+
+
+def find_matching_pose_track(result, tracks, min_iou, max_center_dist):
+    if not tracks:
+        return None
+    candidate = {
+        "obj_id": int(result["obj_id"]),
+        "bbox": np.asarray(result["bbox_est"], dtype=np.float32),
+    }
+    matches = []
+    for track in tracks:
+        score = compute_track_match_score(
+            track,
+            candidate,
+            min_iou=float(min_iou),
+            max_center_dist=float(max_center_dist),
+        )
+        if score is not None:
+            matches.append((float(score), track))
+    if not matches:
+        return None
+    return max(matches, key=lambda item: item[0])[1]
+
+
+def apply_stable_support_prior(
+    results,
+    obj_ids,
+    stable_pose_cache,
+    table_plane,
+    mesh_vertices_cache,
+    K,
+    tracks,
+    track_min_iou,
+    track_max_center_dist,
+    max_center_height,
+    max_translation_shift,
+    max_quality_drop,
+    temporal_weight,
+    max_rotation_jump_deg,
+):
+    stats = {"eligible": 0, "accepted": 0, "fallback": 0}
+    if table_plane is None or not obj_ids:
+        return stats
+
+    normal = np.asarray(table_plane["normal"], dtype=np.float64)
+    offset = float(table_plane["offset"])
+    camera_x = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    table_x = camera_x - normal * float(camera_x @ normal)
+    if np.linalg.norm(table_x) < 1e-6:
+        table_x = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        table_x -= normal * float(table_x @ normal)
+    table_x /= np.linalg.norm(table_x)
+    table_y = np.cross(normal, table_x)
+    table_y /= np.linalg.norm(table_y)
+    table_to_camera = np.column_stack((table_x, table_y, normal))
+    yaw_angles = np.linspace(0.0, 2.0 * np.pi, 72, endpoint=False)
+
+    for result in results:
+        obj_id = int(result["obj_id"])
+        stable_poses = stable_pose_cache.get(obj_id)
+        vertices = mesh_vertices_cache.get(obj_id)
+        if obj_id not in obj_ids or not stable_poses or vertices is None:
+            continue
+
+        raw_rotation = np.asarray(result["R"], dtype=np.float64).reshape(3, 3)
+        raw_translation = np.asarray(result["t"], dtype=np.float64).reshape(3)
+        center_height = float(normal @ raw_translation + offset)
+        if not (-0.03 <= center_height <= float(max_center_height)):
+            continue
+        stats["eligible"] += 1
+        raw_quality = pose_projection_quality(result, vertices, K)
+        matched_track = find_matching_pose_track(
+            result,
+            tracks,
+            min_iou=track_min_iou,
+            max_center_dist=track_max_center_dist,
+        )
+        reference_rotation = raw_rotation
+        mature_track = False
+        if matched_track is not None:
+            reference_rotation = np.asarray(
+                matched_track["smooth_R"], dtype=np.float64
+            ).reshape(3, 3)
+            mature_track = int(matched_track["hits"]) >= 2
+        best = None
+
+        for stable_rotation, probability in stable_poses:
+            base_rotation = table_to_camera @ stable_rotation
+            rotations = [
+                rotation_about_axis(normal, angle) @ base_rotation
+                for angle in yaw_angles
+            ]
+            candidate_rotation = min(
+                rotations,
+                key=lambda rotation: rotation_angle_rad(
+                    reference_rotation, rotation
+                ),
+            )
+            points_camera = (
+                np.asarray(vertices, dtype=np.float64) @ candidate_rotation.T
+                + raw_translation.reshape(1, 3)
+            )
+            support_distance = float(
+                np.quantile(points_camera @ normal + offset, 0.01)
+            )
+            translation_shift = -support_distance
+            if abs(translation_shift) > float(max_translation_shift):
+                continue
+            candidate_translation = raw_translation + translation_shift * normal
+            candidate = dict(result)
+            candidate["R"] = candidate_rotation.astype(np.float32)
+            candidate["t"] = candidate_translation.astype(np.float32)
+            quality = pose_projection_quality(candidate, vertices, K)
+            if not np.isfinite(quality):
+                continue
+            raw_angle = rotation_angle_rad(raw_rotation, candidate_rotation)
+            temporal_angle = rotation_angle_rad(
+                reference_rotation, candidate_rotation
+            )
+            if mature_track and np.degrees(temporal_angle) > float(
+                max_rotation_jump_deg
+            ):
+                continue
+            score = (
+                quality
+                + 0.10 * np.log(max(probability, 1e-6))
+                - 0.08 * raw_angle
+                - float(temporal_weight) * temporal_angle
+            )
+            if best is None or score > best[0]:
+                best = (
+                    score,
+                    quality,
+                    candidate,
+                    probability,
+                    raw_angle,
+                    temporal_angle,
+                    translation_shift,
+                )
+
+        if best is None or best[1] < raw_quality - float(max_quality_drop):
+            stats["fallback"] += 1
+            continue
+        (
+            _,
+            quality,
+            candidate,
+            probability,
+            raw_angle,
+            temporal_angle,
+            translation_shift,
+        ) = best
+        result["R"] = candidate["R"]
+        result["t"] = candidate["t"]
+        result["stable_support"] = {
+            "accepted": True,
+            "raw_quality": float(raw_quality),
+            "quality": float(quality),
+            "probability": float(probability),
+            "rotation_change_deg": float(np.degrees(raw_angle)),
+            "temporal_rotation_change_deg": float(np.degrees(temporal_angle)),
+            "translation_shift_m": float(translation_shift),
+        }
+        result["pose_source"] = f"{result.get('pose_source', 'gdrn')}+stable_support"
+        stats["accepted"] += 1
+    return stats
+
+
+def apply_candidate_rotation_gate(candidates, tracks, obj_ids, args):
+    """Hold isolated rotation spikes while allowing sustained real motion."""
+    stats = {"eligible": 0, "held": 0, "confirmed": 0}
+    if not candidates or not tracks or not obj_ids:
+        return stats
+
+    max_jump = np.radians(float(args.rotation_gate_max_jump_deg))
+    confirm_angle = np.radians(float(args.rotation_gate_confirm_angle_deg))
+    for candidate in candidates:
+        if int(candidate["obj_id"]) not in obj_ids:
+            continue
+        result_like = {
+            "obj_id": int(candidate["obj_id"]),
+            "bbox_est": candidate["bbox"],
+        }
+        track = find_matching_pose_track(
+            result_like,
+            tracks,
+            min_iou=float(args.track_min_iou),
+            max_center_dist=float(args.track_max_center_dist),
+        )
+        if track is None or int(track["hits"]) < int(args.track_min_hits):
+            continue
+        stats["eligible"] += 1
+        jump = rotation_angle_rad(track["smooth_R"], candidate["R"])
+        if jump <= max_jump:
+            track["pending_rotation_R"] = None
+            track["pending_rotation_count"] = 0
+            continue
+
+        pending_rotation = track.get("pending_rotation_R")
+        if pending_rotation is not None and rotation_angle_rad(
+            pending_rotation, candidate["R"]
+        ) <= confirm_angle:
+            track["pending_rotation_count"] = int(
+                track.get("pending_rotation_count", 0)
+            ) + 1
+        else:
+            track["pending_rotation_R"] = np.asarray(
+                candidate["R"], dtype=np.float32
+            ).copy()
+            track["pending_rotation_count"] = 1
+
+        if int(track["pending_rotation_count"]) >= int(
+            args.rotation_gate_confirm_frames
+        ):
+            track["pending_rotation_R"] = None
+            track["pending_rotation_count"] = 0
+            stats["confirmed"] += 1
+            continue
+
+        candidate["R"] = np.asarray(track["smooth_R"], dtype=np.float32).copy()
+        candidate["pose"] = np.eye(4, dtype=np.float32)
+        candidate["pose"][:3, :3] = candidate["R"]
+        candidate["pose"][:3, 3] = np.asarray(
+            candidate["t"], dtype=np.float32
+        ).reshape(3)
+        stats["held"] += 1
+    return stats
 
 
 def pose_dicts_to_cur_res(pose_dict, det_out, obj_id):
@@ -1091,6 +1788,15 @@ def main():
     use_depth = args.depth_refine != "off"
     use_fast_depth_refine = args.depth_refine == "fast"
     use_sensor_depth = args.depth_refine == "sensor"
+    sensor_depth_obj_ids = None
+    if args.sensor_depth_obj_ids is not None:
+        sensor_depth_obj_ids = {
+            int(value)
+            for value in args.sensor_depth_obj_ids.split(",")
+            if value.strip()
+        }
+    stable_support_obj_ids = parse_obj_id_csv(args.stable_support_obj_ids)
+    rotation_gate_obj_ids = parse_obj_id_csv(args.rotation_gate_obj_ids)
     if use_depth and not has_depth_stream:
         raise RuntimeError(f"--depth-refine {args.depth_refine} requires a depth stream in the rosbag.")
 
@@ -1106,6 +1812,12 @@ def main():
         f"{' + sensor translation' if use_sensor_depth else ''}",
         flush=True,
     )
+    if use_sensor_depth and sensor_depth_obj_ids is not None:
+        print(
+            "Sensor translation object IDs: "
+            + ",".join(str(obj_id) for obj_id in sorted(sensor_depth_obj_ids)),
+            flush=True,
+        )
     ensure_bag_has_frames(
         pipeline,
         align,
@@ -1165,7 +1877,10 @@ def main():
         depth_scale=depth_scale_m if depth_scale_m is not None else 1.0,
         use_depth_refine=use_fast_depth_refine,
         depth_refine_iter=int(args.depth_refine_iterations),
-        use_pnp=bool(args.extra_use_pnp),
+        # The network only returns dense XYZ/mask tensors when PnP is enabled at
+        # construction time. Selective PnP still needs those tensors even though
+        # postprocessing applies it only to --custom-pnp-obj-ids.
+        use_pnp=bool(args.extra_use_pnp or custom_pnp_obj_ids),
     )
 
     extra_det_priors = {}
@@ -1199,6 +1914,21 @@ def main():
         mesh_vertices_cache.update(build_mesh_vertex_cache(args.extra_models_dir, extra_ids))
     if fruit_ids:
         mesh_vertices_cache.update(build_mesh_vertex_cache(args.fruit_models_dir, fruit_ids))
+    stable_pose_cache = build_stable_pose_cache(
+        mesh_vertices_cache,
+        stable_support_obj_ids,
+    )
+    if stable_support_obj_ids:
+        missing_stable = sorted(stable_support_obj_ids - set(stable_pose_cache))
+        if missing_stable:
+            raise RuntimeError(
+                f"Could not derive stable mesh poses for object IDs: {missing_stable}"
+            )
+        print(
+            "Stable tabletop support prior enabled for object IDs: "
+            + ",".join(str(obj_id) for obj_id in sorted(stable_support_obj_ids)),
+            flush=True,
+        )
 
     os.makedirs(osp.dirname(args.save_video), exist_ok=True)
     writer = cv2.VideoWriter(args.save_video, cv2.VideoWriter_fourcc(*"mp4v"), float(args.fps), (stream_w, stream_h))
@@ -1237,6 +1967,9 @@ def main():
     missing_depth_frames = 0
     consecutive_timeouts = 0
     pnp_direct_fallbacks = 0
+    table_plane = None
+    stable_support_totals = {"eligible": 0, "accepted": 0, "fallback": 0}
+    rotation_gate_totals = {"eligible": 0, "held": 0, "confirmed": 0}
 
     try:
         while True:
@@ -1278,6 +2011,21 @@ def main():
                 depth_raw = np.asanyarray(depth_frame.get_data())
                 depth_frames += 1
                 depth_valid_fractions.append(float(np.count_nonzero(depth_raw)) / float(depth_raw.size))
+                if stable_support_obj_ids and table_plane is None:
+                    table_plane = estimate_table_plane_from_depth(
+                        depth_raw,
+                        depth_scale_m,
+                        K,
+                        table_roi_xyxy,
+                    )
+                    if table_plane is not None:
+                        print(
+                            "Estimated tabletop plane: "
+                            f"normal={np.round(table_plane['normal'], 4).tolist()} "
+                            f"inliers={table_plane['inliers']} "
+                            f"median_residual={1000.0 * table_plane['residual_median']:.2f}mm",
+                            flush=True,
+                        )
             vis = color.copy()
             raw_display_tracks = []
 
@@ -1333,6 +2081,7 @@ def main():
                                 depth_scale_m,
                                 K,
                                 mesh_vertices_cache,
+                                allowed_obj_ids=sensor_depth_obj_ids,
                             )
                         pose_records.extend(
                             pose_result_record(frame_idx, "ycbv21", res)
@@ -1400,6 +2149,7 @@ def main():
                                 depth_scale_m,
                                 K,
                                 mesh_vertices_cache,
+                                allowed_obj_ids=sensor_depth_obj_ids,
                             )
                             if direct_alternatives:
                                 refine_pose_translations_from_sensor_depth(
@@ -1408,6 +2158,7 @@ def main():
                                     depth_scale_m,
                                     K,
                                     mesh_vertices_cache,
+                                    allowed_obj_ids=sensor_depth_obj_ids,
                                 )
                         if args.pnp_fallback_to_direct:
                             pnp_direct_fallbacks += apply_pnp_direct_fallback(
@@ -1416,6 +2167,34 @@ def main():
                                 mesh_vertices_cache,
                                 K,
                             )
+                        support_stats = apply_stable_support_prior(
+                            custom_res,
+                            stable_support_obj_ids,
+                            stable_pose_cache,
+                            table_plane,
+                            mesh_vertices_cache,
+                            K,
+                            tracks=tracks,
+                            track_min_iou=float(args.track_min_iou),
+                            track_max_center_dist=float(args.track_max_center_dist),
+                            max_center_height=float(
+                                args.stable_support_max_center_height
+                            ),
+                            max_translation_shift=float(
+                                args.stable_support_max_translation_shift
+                            ),
+                            max_quality_drop=float(
+                                args.stable_support_max_quality_drop
+                            ),
+                            temporal_weight=float(
+                                args.stable_support_temporal_weight
+                            ),
+                            max_rotation_jump_deg=float(
+                                args.stable_support_max_rotation_jump_deg
+                            ),
+                        )
+                        for key, value in support_stats.items():
+                            stable_support_totals[key] += int(value)
                         pose_records.extend(
                             pose_result_record(frame_idx, "custom12", res)
                             for res in custom_res
@@ -1525,6 +2304,14 @@ def main():
                     ]
                     tracks = []
                 else:
+                    rotation_gate_stats = apply_candidate_rotation_gate(
+                        candidates,
+                        tracks,
+                        rotation_gate_obj_ids,
+                        args,
+                    )
+                    for key, value in rotation_gate_stats.items():
+                        rotation_gate_totals[key] += int(value)
                     tracks, next_track_id = update_tracks(
                         tracks=tracks,
                         candidates=candidates,
@@ -1604,6 +2391,13 @@ def main():
     for key in ("created_tracks", "dropped_tracks", "matched_updates", "mug_symmetry_corrections"):
         print(f"  {key}: {metrics[key]}")
     print(f"PnP -> direct GDRN fallbacks: {pnp_direct_fallbacks}")
+    if stable_support_obj_ids:
+        print(
+            "Stable support prior: "
+            f"eligible={stable_support_totals['eligible']} "
+            f"accepted={stable_support_totals['accepted']} "
+            f"fallback={stable_support_totals['fallback']}"
+        )
     print("Custom per-object summary:")
     for obj_id in selected_extra_ids:
         counts = custom_pose_counts[obj_id]
@@ -1647,6 +2441,11 @@ def main():
                     "sensor": "direct_sensor_translation",
                 }[args.depth_refine],
                 "depth_refine_iterations": int(args.depth_refine_iterations),
+                "sensor_depth_obj_ids": (
+                    sorted(sensor_depth_obj_ids)
+                    if sensor_depth_obj_ids is not None
+                    else None
+                ),
                 "depth_scale_m": depth_scale_m,
                 "det_score_threshold": float(args.det_score_thr),
                 "det_track_score_threshold": (
@@ -1654,6 +2453,16 @@ def main():
                     if args.det_track_score_thr is not None
                     else float(args.det_score_thr)
                 ),
+                "class_hysteresis_groups": [
+                    sorted(group)
+                    for group in parse_class_hysteresis_groups(
+                        args.class_hysteresis_groups
+                    )
+                ],
+                "class_switch_confirm_frames": int(
+                    args.class_switch_confirm_frames
+                ),
+                "class_lock_min_hits": int(args.class_lock_min_hits),
                 "raw_model_output": bool(args.raw_model_output),
                 "ycbv_use_pnp": bool(args.ycbv_use_pnp),
                 "custom_use_pnp": bool(args.extra_use_pnp),
@@ -1664,6 +2473,22 @@ def main():
                 ),
                 "pnp_fallback_to_direct": bool(args.pnp_fallback_to_direct),
                 "pnp_direct_fallbacks": int(pnp_direct_fallbacks),
+                "stable_support_obj_ids": sorted(stable_support_obj_ids),
+                "stable_support": stable_support_totals,
+                "rotation_gate_obj_ids": sorted(rotation_gate_obj_ids),
+                "rotation_gate": rotation_gate_totals,
+                "table_plane": (
+                    {
+                        "normal": table_plane["normal"].tolist(),
+                        "offset": float(table_plane["offset"]),
+                        "inliers": int(table_plane["inliers"]),
+                        "residual_median": float(
+                            table_plane["residual_median"]
+                        ),
+                    }
+                    if table_plane is not None
+                    else None
+                ),
                 "yolo_config": osp.abspath(args.yolo_config),
                 "yolo_checkpoint": osp.abspath(args.yolo_ckpt),
                 "ycbv_gdrn_config": osp.abspath(args.ycbv_gdrn_config),
