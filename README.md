@@ -110,6 +110,20 @@ bash tools/private_backup_snapshot.sh \
 These private repositories are recovery snapshots. The upstream `origin`
 remains the authors' repository and must not receive experimental pushes.
 
+### Operations and recovery
+
+Before starting, resuming or repairing a long server job, read
+[`docs/PIPELINE_OPERATIONS_AND_RECOVERY.md`](docs/PIPELINE_OPERATIONS_AND_RECOVERY.md).
+It documents queue ownership, status reporting, partial-render recovery,
+validation gates, detector/pose resume rules, XYZ and FPS failures, storage
+recovery, metric-integrity checks, and private/HDD backup procedures.
+
+Generate a complete read-only status report with:
+
+```bash
+bash tools/object_pipeline/report_pipeline_status.sh
+```
+
 
 ## News
 
