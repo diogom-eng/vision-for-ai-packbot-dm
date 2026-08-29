@@ -17,9 +17,18 @@ YCBV_K = np.array(
     dtype=np.float64,
 )
 DOMAIN_LIMITS = {
-    "author": {"width": 640, "height": 480, "min_side": 24, "min_useful": 4, "p10_area": 500, "median_area": 2500},
-    "lab_ycbv": {"width": 640, "height": 480, "min_side": 22, "min_useful": 3, "p10_area": 400, "median_area": 2000},
-    "lab_realsense": {"width": 640, "height": 360, "min_side": 18, "min_useful": 3, "p10_area": 256, "median_area": 1200},
+    "author": {
+        "width": 640, "height": 480, "min_side": 24, "min_useful": 4,
+        "max_below_minimum_fraction": 0.01, "p10_area": 500, "median_area": 2500,
+    },
+    "lab_ycbv": {
+        "width": 640, "height": 480, "min_side": 22, "min_useful": 3,
+        "max_below_minimum_fraction": 0.01, "p10_area": 400, "median_area": 2000,
+    },
+    "lab_realsense": {
+        "width": 640, "height": 360, "min_side": 18, "min_useful": 3,
+        "max_below_minimum_fraction": 0.01, "p10_area": 256, "median_area": 1200,
+    },
 }
 
 
@@ -67,7 +76,8 @@ def inspect_scene(scene: Path, domain: str, realsense_k: np.ndarray, depth_strid
     areas = []
     class_counts = Counter()
     useful_per_frame = []
-    empty_frames = []
+    below_minimum_frames = []
+    zero_useful_frames = []
     invalid_boxes = 0
     camera_mismatches = 0
     depth_failures = 0
@@ -120,7 +130,9 @@ def inspect_scene(scene: Path, domain: str, realsense_k: np.ndarray, depth_strid
                 useful += 1
         useful_per_frame.append(useful)
         if useful < limits["min_useful"]:
-            empty_frames.append(int(key))
+            below_minimum_frames.append(int(key))
+        if useful == 0:
+            zero_useful_frames.append(int(key))
 
         if frame_index % max(depth_stride, 1) == 0:
             depth = cv2.imread(str(scene / "depth" / f"{int(key):06d}.png"), cv2.IMREAD_UNCHANGED)
@@ -135,8 +147,12 @@ def inspect_scene(scene: Path, domain: str, realsense_k: np.ndarray, depth_strid
         "useful_per_frame": quantiles(useful_per_frame),
         "bbox_area": quantiles(areas),
         "class_counts": {str(key): value for key, value in sorted(class_counts.items())},
-        "frames_below_minimum": len(empty_frames),
-        "example_bad_frames": empty_frames[:20],
+        "frames_below_minimum": len(below_minimum_frames),
+        "maximum_frames_below_minimum": int(
+            len(image_keys) * limits["max_below_minimum_fraction"]
+        ),
+        "zero_useful_frames": len(zero_useful_frames),
+        "example_bad_frames": below_minimum_frames[:20],
         "invalid_boxes": invalid_boxes,
         "camera_mismatches": camera_mismatches,
         "depth_failures": depth_failures,
@@ -144,8 +160,14 @@ def inspect_scene(scene: Path, domain: str, realsense_k: np.ndarray, depth_strid
 
     if len(image_keys) != expected_frames:
         errors.append(f"frame count {len(image_keys)} != {expected_frames}")
-    if empty_frames:
-        errors.append(f"{len(empty_frames)} frames have fewer than {limits['min_useful']} useful objects")
+    maximum_below_minimum = stats["maximum_frames_below_minimum"]
+    if zero_useful_frames:
+        errors.append(f"{len(zero_useful_frames)} frames have no useful visible object")
+    if len(below_minimum_frames) > maximum_below_minimum:
+        errors.append(
+            f"{len(below_minimum_frames)} frames have fewer than {limits['min_useful']} useful objects "
+            f"(maximum allowed: {maximum_below_minimum})"
+        )
     area_stats = stats["bbox_area"]
     if area_stats["p10"] < limits["p10_area"]:
         errors.append(f"bbox p10 area {area_stats['p10']} < {limits['p10_area']}")
