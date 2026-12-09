@@ -7,7 +7,7 @@ GPU_ID="${GPU_ID:-0}"
 BATCH_SIZE="${BATCH_SIZE:-12}"
 NUM_WORKERS="${NUM_WORKERS:-4}"
 MAX_STEPS="${MAX_STEPS:-200000}"
-OUTPUT_DIR="${OUTPUT_DIR:-/media/diogo_martins/gdrnpp_data/refiner/ycbv_new12_rgbd}"
+OUTPUT_DIR="${OUTPUT_DIR:-$ROOT/output/refiner/ycbv_new12_rgbd}"
 RESUME_STEP="${RESUME_STEP:-}"
 AUTO_RESUME="${AUTO_RESUME:-1}"
 

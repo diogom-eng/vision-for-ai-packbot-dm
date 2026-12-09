@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 DATASET_NAME="${DATASET_NAME:-ycbv33_toothpaste_whitefocus_preview20_20260928}"
-EXTERNAL_DATA_ROOT="${EXTERNAL_DATA_ROOT:-/media/diogo_martins/gdrnpp_data/datasets/${DATASET_NAME}}"
+EXTERNAL_DATA_ROOT="${EXTERNAL_DATA_ROOT:-${SYNTHETIC_DATA_ROOT:-$ROOT_DIR/data/synthetic}/${DATASET_NAME}}"
 DATASET_LINK="datasets/BOP_DATASETS/${DATASET_NAME}"
 BLENDERPROC_BIN="${BLENDERPROC_BIN:-/workspace/miniconda/envs/gdrnpp/bin/blenderproc}"
 

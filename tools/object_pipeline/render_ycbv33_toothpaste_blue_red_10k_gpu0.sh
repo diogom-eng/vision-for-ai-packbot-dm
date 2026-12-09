@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 export DATASET_NAME="${DATASET_NAME:-ycbv33_author_pilemix70_toothpaste_blue_red_10000}"
-EXTERNAL_DATA_ROOT="${EXTERNAL_DATA_ROOT:-/workspace/render_staging/${DATASET_NAME}}"
+EXTERNAL_DATA_ROOT="${EXTERNAL_DATA_ROOT:-${SYNTHETIC_DATA_ROOT:-$ROOT_DIR/data/synthetic}/${DATASET_NAME}}"
 DATASET_LINK="datasets/BOP_DATASETS/${DATASET_NAME}"
 GPU="${GPU:-0}"
 
@@ -39,6 +39,6 @@ export TOOTHPASTE_COLORED_LAYOUT_CYCLE=10
 export TOOTHPASTE_COLORED_LAYOUT_COUNT=10
 export TOOTHPASTE_COLORED_MIN_COSINE=0.45
 export SEED_BASE="${SEED_BASE:-1023000}"
-export REJECT_ROOT="${REJECT_ROOT:-/workspace/render_staging/rejected/${DATASET_NAME}}"
+export REJECT_ROOT="${REJECT_ROOT:-$ROOT_DIR/logs/rejected/${DATASET_NAME}}"
 
 exec bash tools/object_pipeline/render_ycbv33_author_authors30k.sh

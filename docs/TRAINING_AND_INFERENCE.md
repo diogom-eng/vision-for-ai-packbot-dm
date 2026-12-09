@@ -66,7 +66,7 @@ For the distinct Baxter deployment profile, see [Baxter application](BAXTER_APPL
 
 ## 5. Generate and validate training data
 
-The `tools/object_pipeline/` directory contains the renderer, domain-specific launchers, registration code, XYZ crop generator, and validators. First check object IDs, metric scale, camera intrinsics, and dataset paths in the renderer. The domain launchers require local asset and output paths, so inspect their arguments before running them. The 120k pose corpus combines author-style piles, two Pilemix generations, a white-toothpaste supplement, and retained multidomain images. The 5k validation set was kept separate from gradient updates but was used for checkpoint selection.
+The [synthetic data and new-object guide](SYNTHETIC_DATA_PIPELINE.md) is the authoritative walkthrough for object assets, BlenderProc 2.8.0, the included adapted renderer, exact dataset names, and the detector/pose split distinction. The [manifest](data/synthetic_corpora_manifest.json) records the source components and counts. Use `scripts_data/render_component.sh` to set the experiment-specific dataset name and output directory, then run the checks below. The 5k pose validation set was kept separate from gradient updates but was used for checkpoint selection.
 
 The core preparation steps are:
 
@@ -74,9 +74,10 @@ The core preparation steps are:
 python tools/object_pipeline/render_ycbv33_multidomain_physics.py --help
 python tools/object_pipeline/generate_extra_xyz_crop_offline.py --help
 python tools/object_pipeline/validate_bop_xyz_crops.py --help
+python scripts_data/check_synthetic_corpora.py --manifest-only
 ```
 
-Rendering a new corpus requires configuring the scripts for the desired scene domain and supplying the official YCB-V assets. The launcher scripts under `tools/object_pipeline/render_ycbv33_*.sh` record the experiment-specific arguments. Validate RGB, depth, camera matrices, boxes, visible masks, and pose/XYZ alignment before training. Reusing the checkpoint names without reconstructing the corresponding datasets does not reproduce the original experiment.
+Rendering a new corpus requires supplying the official YCB-V assets and a writable data volume. Validate RGB, depth, camera matrices, boxes, visible masks, and pose/XYZ alignment before training. The large source corpora are not currently published, so the training commands below require either a fresh render or a separately supplied dataset. Reusing the checkpoint names without reconstructing the corresponding datasets does not reproduce the original experiment.
 
 ## 6. Train or fine-tune
 

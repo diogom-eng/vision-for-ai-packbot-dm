@@ -34,10 +34,10 @@ except NameError:
 # objects_diogo.csv local antes de chamar handle_object(), exatamente como
 # o demo_nuno.py fazia com a lista hardcoded.
 
-PACKBOT_HOST = os.environ.get("PACKBOT_HOST", "REDACTED_LAB_IPV4")
-PACKBOT_USER = "vision-account"
-PACKBOT_PYTHON = os.environ.get("PACKBOT_PYTHON", "/home/vision-account/miniconda3/envs/gdrnpp/bin/python3")
-PACKBOT_SCRIPT = os.environ.get("PACKBOT_SCRIPT", "/home/vision-account/capture_and_convert_fixed_gripper.py")
+PACKBOT_HOST = os.environ.get("PACKBOT_HOST", "")
+PACKBOT_USER = os.environ.get("PACKBOT_USER", "")
+PACKBOT_PYTHON = os.environ.get("PACKBOT_PYTHON", "")
+PACKBOT_SCRIPT = os.environ.get("PACKBOT_SCRIPT", "")
 CSV_PATH = "objects_diogo.csv"
 
 # --- DEMO_PIPELINE: handoff to the cascade-account/diffusion-cascade motion ------
@@ -49,9 +49,10 @@ CSV_PATH = "objects_diogo.csv"
 # itself). This is reached via paramiko (password auth), not the plain
 # subprocess+ssh key-based call used for the packbot/vision calls above.
 MEDEIROS_HOST = os.environ.get("MEDEIROS_HOST", PACKBOT_HOST)
-MEDEIROS_USER = "cascade-account"
+MEDEIROS_USER = os.environ.get("MEDEIROS_USER", "")
 MEDEIROS_PASSWORD = os.environ.get("MEDEIROS_SSH_PASSWORD")
-CASCATA_DIR = os.environ.get("CASCATA_DIR", "/home/cascade-account/Desktop/Projects/diffusion_policy_diogo")
+CASCATA_DIR = os.environ.get("CASCATA_DIR", "")
+BAXTER_ROS_MASTER_URI = os.environ.get("BAXTER_ROS_MASTER_URI", "")
 # STAGE-1 TEST VARIANT: uses cascata_pipeline_dynplace.py (dynamic
 # placement from vision-account's box-packing planner) instead of the original
 # fixed-target cascata_pipeline.py. --live is required for
@@ -66,7 +67,7 @@ CASCATA_SCRIPT = "cascata_pipeline_dynplace.py"
 CASCATA_REMOTE_CMD_TEMPLATE = (
     "source /opt/ros/noetic/setup.bash && "
     "source ~/anaconda3/etc/profile.d/conda.sh && conda activate diffusion_env && "
-    "export ROS_MASTER_URI=http://baxter-vislab.local:11311 && "
+    "export ROS_MASTER_URI={ros_master_uri} && "
     "export ROS_IP={medeiros_host} && "
     "cd {cascata_dir} && "
     "python3 {cascata_script} {object_name} --live"
@@ -185,6 +186,7 @@ def run_cascata_pipeline(object_name):
     """
     remote_cmd = CASCATA_REMOTE_CMD_TEMPLATE.format(
         medeiros_host=MEDEIROS_HOST,
+        ros_master_uri=BAXTER_ROS_MASTER_URI,
         cascata_dir=CASCATA_DIR,
         cascata_script=CASCATA_SCRIPT,
         object_name=object_name,
@@ -582,6 +584,11 @@ def initialize_arm_services(limbs):
 
 
 def main():
+    required = ("PACKBOT_HOST", "PACKBOT_USER", "PACKBOT_PYTHON", "PACKBOT_SCRIPT", "MEDEIROS_USER", "CASCATA_DIR", "BAXTER_ROS_MASTER_URI")
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        sys.stderr.write("Set required Baxter configuration: {0}\n".format(", ".join(missing)))
+        return 2
     if not MEDEIROS_PASSWORD:
         sys.stderr.write("Set MEDEIROS_SSH_PASSWORD before starting the robot orchestrator.\n")
         return 2

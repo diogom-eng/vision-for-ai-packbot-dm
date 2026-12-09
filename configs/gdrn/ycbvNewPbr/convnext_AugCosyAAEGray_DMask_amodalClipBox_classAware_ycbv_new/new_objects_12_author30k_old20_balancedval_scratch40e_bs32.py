@@ -6,7 +6,7 @@ _base_ = ["./new_objects_12_authors40e.py"]
 # No prior GDRN checkpoint is loaded. The standard ImageNet ConvNeXt
 # initialization remains enabled, matching the authors' training recipe.
 OUTPUT_DIR = (
-    "/media/diogo_martins/gdrnpp_data/archive_outputs/gdrn/ycbvNewPbr/"
+    "output/archive_outputs/gdrn/ycbvNewPbr/"
     "convnext_AugCosyAAEGray_DMask_amodalClipBox_classAware_ycbv_new/"
     "new_objects_12_author30k_old20_balancedval_scratch40e_bs32"
 )

@@ -5,7 +5,7 @@ _base_ = ["./new_objects_12_author30k_old20_balancedval_scratch40e_bs32.py"]
 # both AMP and FP32. Keep FP32, halve the learning rate and clip the full-model
 # gradient norm before Ranger updates the parameters.
 OUTPUT_DIR = (
-    "/media/diogo_martins/gdrnpp_data/archive_outputs/gdrn/ycbvNewPbr/"
+    "output/archive_outputs/gdrn/ycbvNewPbr/"
     "convnext_AugCosyAAEGray_DMask_amodalClipBox_classAware_ycbv_new/"
     "new_objects_12_author30k_old20_balancedval_scratch40e_bs32_stable"
 )

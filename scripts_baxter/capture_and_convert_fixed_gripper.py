@@ -259,7 +259,7 @@ NAME_TO_OBJ_ID = {
     "cracker": 2,
 }
 
-LIVE_POSES_PATH = os.environ.get("BAXTER_POSES_JSON", "/home/vision-account/live_poses.json")
+LIVE_POSES_PATH = os.environ.get("BAXTER_POSES_JSON", os.path.join(os.path.expanduser("~"), "live_poses.json"))
 
 # If the live-poses file hasn't been refreshed in this long, the live view is
 # probably not running (or the camera is stuck) - refuse rather than return

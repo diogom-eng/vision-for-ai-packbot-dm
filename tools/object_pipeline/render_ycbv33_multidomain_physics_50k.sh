@@ -13,7 +13,7 @@ SEED_BASE="${SEED_BASE:-83000}"
 MAX_CHUNK_ATTEMPTS="${MAX_CHUNK_ATTEMPTS:-3}"
 OUTPUT_ROOT="datasets/BOP_DATASETS/${DATASET_NAME}/train_pbr"
 LOG_ROOT="logs/${DATASET_NAME}"
-REJECT_ROOT="${REJECT_ROOT:-/media/diogo_martins/gdrnpp_data/rejected_renders/${DATASET_NAME}}"
+REJECT_ROOT="${REJECT_ROOT:-$ROOT_DIR/logs/rejected/${DATASET_NAME}}"
 VALIDATOR="tools/object_pipeline/validate_ycbv33_multidomain_render.py"
 mkdir -p "$LOG_ROOT"
 if ! mkdir -p "$REJECT_ROOT" 2>/dev/null; then

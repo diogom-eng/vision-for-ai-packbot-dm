@@ -48,7 +48,7 @@ import time
 
 from scipy.spatial.transform import Rotation as R
 
-SCRIPT_DIR = "/home/cascade-account/Desktop/Projects/diffusion_policy_diogo"
+SCRIPT_DIR = os.environ.get("CASCADE_PROJECT_DIR", os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SCRIPT_DIR)
 from preparar_cascata import NOMES, ORN_DATASET   # noqa: E402
 # NOMES: nome no CSV -> nome no simulador
@@ -56,7 +56,7 @@ from preparar_cascata import NOMES, ORN_DATASET   # noqa: E402
 
 CKPT_A = "data/outputs/phase_a_joints.ckpt"
 CKPT_B = "data/outputs/phase_b_joints.ckpt"
-SHAPE_JSON = "/home/cascade-account/Desktop/Projects/BoxED/objects/shape_descriptors_v2.json"
+SHAPE_JSON = os.environ.get("CASCADE_SHAPE_JSON", os.path.join(SCRIPT_DIR, "shape_descriptors_v2.json"))
 CSV_PATH = "objects_diogo.csv"
 TARGET_YAW_FALLBACK = "0"  # so quando o planeador falha
 CASCATA_SCRIPT_FAST = "baxter_policy_cascade_ddim_prefetch_real_v2_fast.py"

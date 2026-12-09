@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "source_repository_relative_root": "datasets/BOP_DATASETS",
+  "scene_size_images": 1000,
+  "components": {
+    "multidomain_50k": {
+      "dataset_name": "ycbv33_multidomain_physics_50000",
+      "scenes": 50,
+      "images": 50000,
+      "xyz_crop": true,
+      "role": "Physical author and laboratory scenes, including the frozen pose validation source"
+    },
+    "author_randomized_30k": {
+      "dataset_name": "ycbv33_author_authors_randomized_30000",
+      "scenes": 30,
+      "images": 30000,
+      "xyz_crop": true,
+      "role": "Broad author-style piles with per-frame intrinsic variation"
+    },
+    "pilemix_v1_30k": {
+      "dataset_name": "ycbv33_author_pilemix70_newfocus_30000",
+      "scenes": 30,
+      "images": 30000,
+      "xyz_crop": true,
+      "role": "Near- and far-pile scenes with the first controlled pear distribution"
+    },
+    "pilemix_v2_30k": {
+      "dataset_name": "ycbv33_author_pilemix70_newfocus_v2_30000",
+      "scenes": 30,
+      "images": 30000,
+      "xyz_crop": true,
+      "role": "Independent piles with revised upright and lying pear distribution"
+    },
+    "toothpaste_white_10k": {
+      "dataset_name": "ycbv33_author_pilemix70_toothpaste_whitefocus_10000",
+      "scenes": 10,
+      "images": 10000,
+      "xyz_crop": true,
+      "role": "White-face appearance supplement for detector and pose training"
+    },
+    "toothpaste_blue_red_10k": {
+      "dataset_name": "ycbv33_author_pilemix70_toothpaste_blue_red_10000",
+      "scenes": 10,
+      "images": 10000,
+      "xyz_crop": false,
+      "role": "Blue/red-face detector appearance supplement, not part of pose training"
+    },
+    "independent_evaluation_10k": {
+      "dataset_name": "ycbv33_independent_val10k_20261009",
+      "scenes": 10,
+      "images": 10000,
+      "xyz_crop": false,
+      "role": "Separate synthetic evaluation set, not used for training or checkpoint selection"
+    }
+  },
+  "corpora": {
+    "detector_50k": {
+      "train_images": 45000,
+      "validation_images": 5000,
+      "train": {"multidomain_50k": 45000},
+      "validation": {"multidomain_50k": 5000}
+    },
+    "detector_80k": {
+      "train_images": 72000,
+      "validation_images": 8000,
+      "train": {"multidomain_50k": 45000, "pilemix_v1_30k": 27000},
+      "validation": {"multidomain_50k": 5000, "pilemix_v1_30k": 3000}
+    },
+    "detector_90k": {
+      "train_images": 81000,
+      "validation_images": 9000,
+      "train": {"multidomain_50k": 45000, "pilemix_v1_30k": 27000, "toothpaste_white_10k": 9000},
+      "validation": {"multidomain_50k": 5000, "pilemix_v1_30k": 3000, "toothpaste_white_10k": 1000}
+    },
+    "detector_100k": {
+      "train_images": 90000,
+      "validation_images": 10000,
+      "train": {"multidomain_50k": 45000, "pilemix_v1_30k": 27000, "toothpaste_white_10k": 9000, "toothpaste_blue_red_10k": 9000},
+      "validation": {"multidomain_50k": 5000, "pilemix_v1_30k": 3000, "toothpaste_white_10k": 1000, "toothpaste_blue_red_10k": 1000}
+    },
+    "detector_120k": {
+      "train_images": 115000,
+      "validation_images": 5000,
+      "train": {"author_randomized_30k": 30000, "pilemix_v1_30k": 30000, "pilemix_v2_30k": 30000, "toothpaste_white_10k": 10000, "multidomain_50k": 15000},
+      "validation": {"multidomain_50k": 5000}
+    },
+    "pose_50k": {
+      "train_images": 45000,
+      "validation_images": 5000,
+      "train": {"author_randomized_30k": 30000, "multidomain_50k": 15000},
+      "validation": {"multidomain_50k": 5000}
+    },
+    "pose_80k": {
+      "train_images": 75000,
+      "validation_images": 5000,
+      "train": {"author_randomized_30k": 30000, "pilemix_v1_30k": 30000, "multidomain_50k": 15000},
+      "validation": {"multidomain_50k": 5000}
+    },
+    "pose_120k": {
+      "train_images": 115000,
+      "validation_images": 5000,
+      "train": {"author_randomized_30k": 30000, "pilemix_v1_30k": 30000, "pilemix_v2_30k": 30000, "toothpaste_white_10k": 10000, "multidomain_50k": 15000},
+      "validation": {"multidomain_50k": 5000}
+    }
+  }
+}

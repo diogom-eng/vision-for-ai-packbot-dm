@@ -36,7 +36,7 @@ python tools/object_pipeline/extract_realsense_camera_profile.py \
 Run from the repository root on the lab PC. `-R` preserves every parent directory.
 
 ```bash
-REMOTE='diogo_martins@[REDACTED_LAB_IPV6]:~/projects/gdrnpp_bop2022/'
+REMOTE='Bachman:~/projects/gdrnpp_bop2022/'
 
 rsync -ahR --progress -e 'ssh -p 2215' \
   ./configs/camera/camera_profile_realsense_lab.json \

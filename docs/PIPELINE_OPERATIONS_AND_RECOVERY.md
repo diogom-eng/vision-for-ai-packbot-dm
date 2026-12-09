@@ -343,7 +343,7 @@ checksums:
 sha256sum OUTPUT_DIR/model_best*.pth OUTPUT_DIR/model_final.pth \
   > OUTPUT_DIR/checkpoint_sha256.txt
 rsync -ah --partial --info=progress2 OUTPUT_DIR/ \
-  /media/diogo_martins/gdrnpp_data/checkpoint_backups/EXPERIMENT/
+  /path/to/checkpoint_backups/EXPERIMENT/
 ```
 
 Always verify the destination and checksum before deleting the source.

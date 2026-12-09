@@ -22,9 +22,7 @@ def parse_args():
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path(
-            "/media/diogo_martins/gdrnpp_data/refiner/ycbv_new12_rgbd"
-        ),
+        default=ROOT / "output/refiner/ycbv_new12_rgbd",
     )
     return parser.parse_args()
 
