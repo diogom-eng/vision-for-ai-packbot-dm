@@ -188,7 +188,9 @@ class YOLOX_DefaultTrainer(TrainerBase):
         self.model = model
 
         self.data_loader = train_loader
-        self._data_loader_iter = iter(train_loader)
+        # DataPrefetcher owns the only iterator. Creating another one here
+        # starts a second, unused pool of DataLoader workers.
+        self._data_loader_iter = None
         logger.info("init prefetcher, this might take one minute or less...")
         self.prefetcher = DataPrefetcher(train_loader)
 
@@ -196,7 +198,6 @@ class YOLOX_DefaultTrainer(TrainerBase):
         self._data_loader_iter2 = None
         self.prefecher2 = None
         if train_loader2 is not None:
-            self._data_loader_iter2 = iter(train_loader2)
             logger.info("init prefetcher2, this might take one minute or less...")
             self.prefecher2 = DataPrefetcher(train_loader2)
 

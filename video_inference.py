@@ -430,6 +430,7 @@ def filter_yolo_outputs(
     score_thr=0.6,
     min_box_size=20.0,
     max_dets_per_class=0,
+    force_rescale=None,
 ):
     """Filter/rescale YOLO detections to match the original image coordinates."""
     if detections is None or len(detections) == 0 or detections[0] is None or detections[0].numel() == 0:
@@ -444,7 +445,14 @@ def filter_yolo_outputs(
     det_xyxy = dets[:, 0:4].detach().cpu()
     max_x = float(torch.max(det_xyxy[:, [0, 2]]))
     max_y = float(torch.max(det_xyxy[:, [1, 3]]))
-    needs_rescale = resize_ratio != 1.0 and max_x <= (test_w + 5) and max_y <= (test_h + 5)
+    if force_rescale is None:
+        needs_rescale = (
+            resize_ratio != 1.0
+            and max_x <= (test_w + 5)
+            and max_y <= (test_h + 5)
+        )
+    else:
+        needs_rescale = bool(force_rescale) and resize_ratio != 1.0
 
     kept = []
     for det in dets:
@@ -849,6 +857,7 @@ def initialize_track(candidate, track_id):
         "track_id": track_id,
         "obj_id": int(candidate["obj_id"]),
         "obj_name": candidate["obj_name"],
+        "score": float(candidate.get("score", 1.0)),
         "bbox": candidate["bbox"].copy(),
         "raw_R": candidate["R"].copy(),
         "raw_t": candidate["t"].copy(),
@@ -948,6 +957,7 @@ def update_track(track, candidate, translation_alpha, rotation_alpha, args=None,
     smooth_R = quaternion_to_rotation_matrix(smooth_q)
 
     track["bbox"] = candidate["bbox"].copy()
+    track["score"] = float(candidate.get("score", track.get("score", 1.0)))
     track["raw_R"] = raw_R
     track["raw_t"] = raw_t
     track["smooth_q"] = smooth_q
@@ -1016,6 +1026,16 @@ def update_tracks(tracks, candidates, next_track_id, args, metrics):
         if int(candidate["obj_id"]) == int(getattr(args, "orange_obj_id", -1)):
             translation_alpha = float(getattr(args, "orange_translation_ema_alpha", translation_alpha))
             rotation_alpha = float(getattr(args, "orange_rotation_slerp_alpha", rotation_alpha))
+        translation_alpha = float(
+            getattr(args, "translation_ema_overrides", {}).get(
+                int(candidate["obj_id"]), translation_alpha
+            )
+        )
+        rotation_alpha = float(
+            getattr(args, "rotation_slerp_overrides", {}).get(
+                int(candidate["obj_id"]), rotation_alpha
+            )
+        )
         jump_stats = update_track(
             tracks[track_idx],
             candidate,
@@ -1105,6 +1125,27 @@ def start_realsense_pipeline(rs, bag_path, width, height, fps):
     rs.config.enable_device_from_file(fallback_config, bag_path, repeat_playback=False)
     profile = pipeline.start(fallback_config)
     return pipeline, profile
+
+
+def start_realsense_live_pipeline(rs, width, height, fps):
+    """Start a connected RealSense camera for low-latency live inference."""
+    pipeline = rs.pipeline()
+    config = rs.config()
+    config.enable_stream(rs.stream.color, width, height, rs.format.bgr8, fps)
+    config.enable_stream(rs.stream.depth, width, height, rs.format.z16, fps)
+    try:
+        return pipeline, pipeline.start(config)
+    except RuntimeError as exc:
+        if "Couldn't resolve requests" not in str(exc):
+            raise
+        print(
+            "Requested live stream profile is unavailable "
+            f"({width}x{height}@{fps}); using the device default profile.",
+            flush=True,
+        )
+
+    fallback_pipeline = rs.pipeline()
+    return fallback_pipeline, fallback_pipeline.start(rs.config())
 
 
 def ensure_bag_has_frames(pipeline, align, require_depth, max_attempts=5, timeout_ms=3000):

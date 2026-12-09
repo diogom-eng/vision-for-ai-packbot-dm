@@ -110,6 +110,11 @@ def create_renderer(
 
         return renderer_pyrender.Renderer(width, height, mode=mode, bg_color=bg_color)
 
+    elif renderer_type == "pyrender_osmesa":
+        from . import renderer_pyrender_osmesa
+
+        return renderer_pyrender_osmesa.Renderer(width, height, mode=mode, bg_color=bg_color)
+
     elif renderer_type == "vispy":
         from . import renderer_vispy
 

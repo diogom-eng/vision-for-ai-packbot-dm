@@ -423,6 +423,7 @@ def my_build_batch_data_loader(
     aspect_ratio_grouping=False,
     num_workers=0,
     persistent_workers=False,
+    pin_memory=False,
 ):
     """Build a batched dataloader for training.
 
@@ -446,7 +447,7 @@ def my_build_batch_data_loader(
     # if num_workers > 0:
     #     torch.set_num_threads(num_workers)
 
-    kwargs = {"num_workers": num_workers}
+    kwargs = {"num_workers": num_workers, "pin_memory": pin_memory}
     # When supported, use 'forkserver' to spawn dataloader workers instead of 'fork' to prevent
     # issues with Infiniband implementations that are not fork-safe
     # https://github.com/horovod/horovod/blob/master/examples/pytorch/pytorch_imagenet_resnet50.py

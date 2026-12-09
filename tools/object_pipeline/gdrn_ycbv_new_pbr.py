@@ -67,6 +67,7 @@ NEW_ID2OBJ = {
     33: "033_golf_ball",
 }
 NEW_OBJ2ID = {name: obj_id for obj_id, name in NEW_ID2OBJ.items()}
+NO_PEACH_OBJECTS = [name for obj_id, name in NEW_ID2OBJ.items() if obj_id != 31]
 ORANGE_IDS = {22}
 EXTRA_IDS = {23, 24, 25, 26}
 FRUIT_IDS = {27, 28, 29, 30, 31, 32, 33}
@@ -182,7 +183,13 @@ class YCBVNewPBRDataset:
         self.use_cache = data_cfg.get("use_cache", True)
         self.num_to_load = data_cfg["num_to_load"]
         self.filter_invalid = data_cfg.get("filter_invalid", True)
+        self.min_visible_pixels = int(data_cfg.get("min_visible_pixels", 64))
+        self.filter_missing_xyz = bool(data_cfg.get("filter_missing_xyz", False))
         self.scene_ids = data_cfg.get("scene_ids", None)
+        self.image_id_ranges = {
+            f"{int(scene_id):06d}": (int(bounds[0]), int(bounds[1]))
+            for scene_id, bounds in data_cfg.get("image_id_ranges", {}).items()
+        }
 
         assert osp.exists(self.dataset_root), self.dataset_root
         self.cat_ids = [ref.ycbv_new.obj2id[obj_name] for obj_name in self.objs]
@@ -200,7 +207,19 @@ class YCBVNewPBRDataset:
             self.scenes = [scene for scene in self.scenes if scene in keep_scenes]
 
     def __call__(self):
-        hashed_file_name = hashlib.md5(("".join([str(fn) for fn in self.objs]) + "dataset_dicts_{}_{}_{}_{}_{}".format(self.name, self.dataset_root, self.with_masks, self.with_depth, __name__)).encode("utf-8")).hexdigest()
+        cache_identity = (
+            "".join([str(fn) for fn in self.objs])
+            + "dataset_dicts_{}_{}_{}_{}_{}_{}_{}".format(
+                self.name,
+                self.dataset_root,
+                self.with_masks,
+                self.with_depth,
+                self.scene_ids,
+                sorted(self.image_id_ranges.items()),
+                __name__,
+            )
+        )
+        hashed_file_name = hashlib.md5(cache_identity.encode("utf-8")).hexdigest()
         cache_path = osp.join(self.cache_dir, "dataset_dicts_{}_{}.pkl".format(self.name, hashed_file_name))
 
         if osp.exists(cache_path) and self.use_cache:
@@ -222,6 +241,10 @@ class YCBVNewPBRDataset:
 
             for str_im_id in tqdm(gt_dict, postfix=f"{scene_id}"):
                 int_im_id = int(str_im_id)
+                if scene in self.image_id_ranges:
+                    start, end = self.image_id_ranges[scene]
+                    if not start <= int_im_id < end:
+                        continue
                 rgb_path = osp.join(scene_root, "rgb/{:06d}.jpg").format(int_im_id)
                 depth_path = osp.join(scene_root, "depth/{:06d}.png").format(int_im_id)
                 assert osp.exists(rgb_path), rgb_path
@@ -268,13 +291,24 @@ class YCBVNewPBRDataset:
                     assert osp.exists(mask_visib_file), mask_visib_file
 
                     mask_single = mmcv.imread(mask_visib_file, "unchanged")
-                    area = mask_single.sum()
-                    if area <= 64:
+                    # Multidomain datasets intentionally mix the native YCB-V
+                    # and RealSense resolutions. Detectron2 validates these
+                    # fields against the image before applying any transforms.
+                    record["height"], record["width"] = mask_single.shape[:2]
+                    area = np.count_nonzero(mask_single)
+                    if area <= self.min_visible_pixels:
                         self.num_instances_without_valid_segmentation += 1
                         continue
                     mask_rle = binary_mask_to_rle(mask_single, compressed=True)
                     mask_full = mmcv.imread(mask_file, "unchanged").astype("bool")
                     mask_full_rle = binary_mask_to_rle(mask_full, compressed=True)
+                    xyz_path = osp.join(
+                        self.xyz_root,
+                        f"{scene_id:06d}/{int_im_id:06d}_{anno_i:06d}-xyz.pkl",
+                    )
+                    if self.filter_missing_xyz and not osp.exists(xyz_path):
+                        self.num_instances_without_valid_segmentation += 1
+                        continue
 
                     insts.append(
                         {
@@ -289,7 +323,7 @@ class YCBVNewPBRDataset:
                             "segmentation": mask_rle,
                             "mask_full": mask_full_rle,
                             "visib_fract": gt_info_dict[str_im_id][anno_i].get("visib_fract", 1.0),
-                            "xyz_path": osp.join(self.xyz_root, f"{scene_id:06d}/{int_im_id:06d}_{anno_i:06d}-xyz.pkl"),
+                            "xyz_path": xyz_path,
                             "model_info": self.models_info[str(obj_id)],
                             "bbox3d_and_center": self.models[cur_label]["bbox3d_and_center"],
                         }
@@ -358,6 +392,135 @@ def get_ycbv_new_metadata(obj_names):
 
 
 SPLITS_YCBV_NEW_PBR = dict(
+    ycbv_new_12_author_authors_randomized_30000_train30k=dict(
+        name="ycbv_new_12_author_authors_randomized_30000_train30k",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_authors_randomized_30000/train_pbr"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_authors_randomized_30000/train_pbr/xyz_crop",
+        ),
+        scene_ids=list(range(30)),
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        filter_missing_xyz=True,
+        ref_key="ycbv_new",
+    ),
+    ycbv_new_12_author_authors_randomized_30000_v2_train30k=dict(
+        name="ycbv_new_12_author_authors_randomized_30000_v2_train30k",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_authors_randomized_30000_v2/train_pbr",
+        ),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_authors_randomized_30000_v2/train_pbr/xyz_crop",
+        ),
+        scene_ids=list(range(30)),
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        filter_missing_xyz=True,
+        ref_key="ycbv_new",
+    ),
+    ycbv_new_12_author_targetclose_30000_train30k=dict(
+        name="ycbv_new_12_author_targetclose_30000_train30k",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_targetclose_30000/train_pbr"
+        ),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_targetclose_30000/train_pbr/xyz_crop"
+        ),
+        scene_ids=list(range(30)),
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        filter_missing_xyz=True,
+        ref_key="ycbv_new",
+    ),
+    ycbv_new_12_author30k_old20_train15k=dict(
+        name="ycbv_new_12_author30k_old20_train15k",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr/xyz_crop",
+        ),
+        # 14 full lab scenes + 500 lab images + 500 author-like images.
+        scene_ids=list(range(30, 45)) + [47],
+        image_id_ranges={44: (500, 1000), 47: (500, 1000)},
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        filter_missing_xyz=True,
+        ref_key="ycbv_new",
+    ),
+    ycbv_new_12_author30k_old20_val5k_balanced=dict(
+        name="ycbv_new_12_author30k_old20_val5k_balanced",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr/xyz_crop",
+        ),
+        # 2500 author-like: scenes 45, 46 and first half of 47.
+        # 2500 lab: first half of 44 plus scenes 48 and 49.
+        scene_ids=[44, 45, 46, 47, 48, 49],
+        image_id_ranges={44: (0, 500), 47: (0, 500)},
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        filter_missing_xyz=True,
+        ref_key="ycbv_new",
+    ),
     ycbv_new_12_pose_safe_50000_train_pbr=dict(
         name="ycbv_new_12_pose_safe_50000_train_pbr",
         objs=list(NEW_ID2OBJ.values()),
@@ -452,6 +615,46 @@ SPLITS_YCBV_NEW_PBR = dict(
         filter_invalid=True,
         ref_key="ycbv_new",
     ),
+    ycbv_new_12_multidomain_physics_50000_train45k=dict(
+        name="ycbv_new_12_multidomain_physics_50000_train45k",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr/xyz_crop"),
+        scene_ids=list(range(45)),
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        ref_key="ycbv_new",
+    ),
+    ycbv_new_12_multidomain_physics_50000_val5k=dict(
+        name="ycbv_new_12_multidomain_physics_50000_val5k",
+        objs=list(NEW_ID2OBJ.values()),
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_multidomain_physics_50000/train_pbr/xyz_crop"),
+        scene_ids=list(range(45, 50)),
+        scale_to_meter=1.0,
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        min_visible_pixels=128,
+        ref_key="ycbv_new",
+    ),
     ycbv_new_12_hybrid_posecheck4_overfit=dict(
         name="ycbv_new_12_hybrid_posecheck4_overfit",
         objs=list(NEW_ID2OBJ.values()),
@@ -472,6 +675,101 @@ SPLITS_YCBV_NEW_PBR = dict(
         ref_key="ycbv_new",
     ),
 )
+
+
+def _add_no_peach_split(name, source_name, dataset_name=None):
+    split = dict(SPLITS_YCBV_NEW_PBR[source_name])
+    split["name"] = name
+    split["objs"] = list(NO_PEACH_OBJECTS)
+    if dataset_name is not None:
+        split["dataset_root"] = osp.join(
+            DATASETS_ROOT, f"BOP_DATASETS/{dataset_name}/train_pbr"
+        )
+        split["xyz_root"] = osp.join(split["dataset_root"], "xyz_crop")
+    SPLITS_YCBV_NEW_PBR[name] = split
+
+
+_add_no_peach_split(
+    "ycbv_new_11_no_peach_author_authors_randomized_30000_train30k",
+    "ycbv_new_12_author_authors_randomized_30000_train30k",
+)
+_add_no_peach_split(
+    "ycbv_new_11_no_peach_author_pilemix70_newfocus_30000_train30k",
+    "ycbv_new_12_author_targetclose_30000_train30k",
+    dataset_name="ycbv33_author_pilemix70_newfocus_30000",
+)
+_add_no_peach_split(
+    "ycbv_new_11_no_peach_author_pilemix70_newfocus_v2_30000_train30k",
+    "ycbv_new_12_author_targetclose_30000_train30k",
+    dataset_name="ycbv33_author_pilemix70_newfocus_v2_30000",
+)
+_add_no_peach_split(
+    "ycbv_new_11_no_peach_author_toothpaste_whitefocus_10000_train10k",
+    "ycbv_new_12_author_targetclose_30000_train30k",
+    dataset_name="ycbv33_author_pilemix70_toothpaste_whitefocus_10000",
+)
+SPLITS_YCBV_NEW_PBR[
+    "ycbv_new_11_no_peach_author_toothpaste_whitefocus_10000_train10k"
+]["scene_ids"] = list(range(10))
+_add_no_peach_split(
+    "ycbv_new_11_no_peach_author30k_old20_train15k",
+    "ycbv_new_12_author30k_old20_train15k",
+)
+_add_no_peach_split(
+    "ycbv_new_11_no_peach_author30k_old20_val5k_balanced",
+    "ycbv_new_12_author30k_old20_val5k_balanced",
+)
+
+# Evaluation hosts only need RGB, depth, and BOP annotations. Dense XYZ crops
+# are training targets and are intentionally not required for checkpoint tests.
+_no_peach_eval_name = "ycbv_new_11_no_peach_author30k_old20_val5k_balanced_eval"
+_no_peach_eval_split = dict(
+    SPLITS_YCBV_NEW_PBR["ycbv_new_11_no_peach_author30k_old20_val5k_balanced"]
+)
+_no_peach_eval_split["name"] = _no_peach_eval_name
+_no_peach_eval_split["filter_missing_xyz"] = False
+SPLITS_YCBV_NEW_PBR[_no_peach_eval_name] = _no_peach_eval_split
+del _no_peach_eval_name, _no_peach_eval_split
+
+for _name, _source_name in (
+    ("ycbv_new_12_independent10k_eval", "ycbv_new_12_author30k_old20_val5k_balanced"),
+    ("ycbv_new_11_independent10k_eval", "ycbv_new_11_no_peach_author30k_old20_val5k_balanced"),
+):
+    _split = dict(SPLITS_YCBV_NEW_PBR[_source_name])
+    _split.update(
+        name=_name,
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_independent_val10k_20261009/train_pbr"),
+        xyz_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_independent_val10k_20261009/train_pbr/xyz_crop"),
+        scene_ids=list(range(10)),
+        filter_missing_xyz=False,
+    )
+    _split.pop("image_id_ranges", None)
+    SPLITS_YCBV_NEW_PBR[_name] = _split
+del _name, _source_name, _split
+
+for _single_obj_id in (22, 23, 26, 27, 28, 29, 30):
+    _single_name = f"ycbv_new_single_{_single_obj_id}_author30k_old20_val5k_balanced"
+    _single_split = dict(
+        SPLITS_YCBV_NEW_PBR["ycbv_new_12_author30k_old20_val5k_balanced"]
+    )
+    _single_split["name"] = _single_name
+    _single_split["objs"] = [NEW_ID2OBJ[_single_obj_id]]
+    # Retrospective evaluation only consumes RGB and annotations. XYZ crops are
+    # training targets and are intentionally not copied to the evaluation host.
+    _single_split["filter_missing_xyz"] = False
+    SPLITS_YCBV_NEW_PBR[_single_name] = _single_split
+del _single_obj_id, _single_name, _single_split
+
+_orange_uncentered_name = "ycbv_new_single_22_uncentered_author30k_old20_val5k_balanced"
+_orange_uncentered_split = dict(
+    SPLITS_YCBV_NEW_PBR["ycbv_new_single_22_author30k_old20_val5k_balanced"]
+)
+_orange_uncentered_split["name"] = _orange_uncentered_name
+_orange_uncentered_split["orange_models_root"] = osp.join(
+    DATASETS_ROOT, "BOP_DATASETS/ycbv_orange/models"
+)
+SPLITS_YCBV_NEW_PBR[_orange_uncentered_name] = _orange_uncentered_split
+del _orange_uncentered_name, _orange_uncentered_split
 
 
 def register_with_name_cfg(name, data_cfg=None):

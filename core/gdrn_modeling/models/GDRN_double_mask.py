@@ -266,7 +266,7 @@ class GDRN_DoubleMask(nn.Module):
                 gt_points=gt_points,
                 sym_infos=sym_infos,
                 extents=roi_extents,
-                # roi_classes=roi_classes,
+                roi_classes=roi_classes,
             )
 
             if net_cfg.USE_MTL:
@@ -310,6 +310,7 @@ class GDRN_DoubleMask(nn.Module):
         gt_points=None,
         sym_infos=None,
         extents=None,
+        roi_classes=None,
     ):
         net_cfg = cfg.MODEL.POSE_NET
         g_head_cfg = net_cfg.GEO_HEAD
@@ -404,10 +405,12 @@ class GDRN_DoubleMask(nn.Module):
             gt_mask_region = gt_masks[loss_cfg.REGION_LOSS_MASK_GT]
             if region_loss_type == "CE":
                 gt_region = gt_region.long()
-                loss_func = nn.CrossEntropyLoss(reduction="sum", weight=None)  # g_head_cfg.XYZ_BIN+1
-                loss_dict["loss_region"] = loss_func(
-                    out_region * gt_mask_region[:, None], gt_region * gt_mask_region.long()
-                ) / gt_mask_region.sum().float().clamp(min=1.0)
+                per_pixel_loss = nn.CrossEntropyLoss(reduction="none", weight=None)(
+                    out_region, gt_region
+                )
+                loss_dict["loss_region"] = (
+                    per_pixel_loss * gt_mask_region
+                ).sum() / gt_mask_region.sum().float().clamp(min=1.0)
             else:
                 raise NotImplementedError(f"unknown region loss type: {region_loss_type}")
             loss_dict["loss_region"] *= loss_cfg.REGION_LW
@@ -440,10 +443,24 @@ class GDRN_DoubleMask(nn.Module):
 
         # rot_loss ----------
         if loss_cfg.ROT_LW > 0:
-            if loss_cfg.ROT_LOSS_TYPE == "angular":
-                loss_dict["loss_rot"] = angular_distance(out_rot, gt_rot)
+            rot_class_labels = [int(label) for label in loss_cfg.get("ROT_CLASS_LABELS", [])]
+            if rot_class_labels:
+                assert roi_classes is not None
+                class_mask = torch.zeros_like(roi_classes, dtype=torch.bool)
+                for label in rot_class_labels:
+                    class_mask |= roi_classes == label
+                selected_out_rot = out_rot[class_mask]
+                selected_gt_rot = gt_rot[class_mask]
+            else:
+                selected_out_rot = out_rot
+                selected_gt_rot = gt_rot
+
+            if selected_out_rot.shape[0] == 0:
+                loss_dict["loss_rot"] = out_rot.sum() * 0.0
+            elif loss_cfg.ROT_LOSS_TYPE == "angular":
+                loss_dict["loss_rot"] = angular_distance(selected_out_rot, selected_gt_rot)
             elif loss_cfg.ROT_LOSS_TYPE == "L2":
-                loss_dict["loss_rot"] = rot_l2_loss(out_rot, gt_rot)
+                loss_dict["loss_rot"] = rot_l2_loss(selected_out_rot, selected_gt_rot)
             else:
                 raise ValueError(f"Unknown rot loss type: {loss_cfg.ROT_LOSS_TYPE}")
             loss_dict["loss_rot"] *= loss_cfg.ROT_LW

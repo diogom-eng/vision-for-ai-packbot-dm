@@ -26,6 +26,20 @@ def parse_ids(value: str) -> set[int]:
     return {int(item) for item in value.split(",") if item.strip()}
 
 
+def parse_scene_ids(value: str) -> set[int]:
+    selected = set()
+    for token in value.split(","):
+        token = token.strip()
+        if not token:
+            continue
+        if "-" in token:
+            start, end = (int(item) for item in token.split("-", 1))
+            selected.update(range(start, end + 1))
+        else:
+            selected.add(int(token))
+    return selected
+
+
 def bbox_from_mask(mask: np.ndarray) -> list[int] | None:
     ys, xs = np.where(mask)
     if len(xs) == 0:
@@ -61,11 +75,31 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset-root", type=Path, required=True, help="Path ending in train_pbr")
     parser.add_argument("--obj-ids", default="22,23,24,25,26,27,28,29,30,31,32,33")
+    parser.add_argument("--scene-ids", default="", help="Optional comma/range scene selection.")
     parser.add_argument("--camera-profile", type=Path, default=Path("configs/camera/camera_profile_realsense_lab.json"))
+    parser.add_argument(
+        "--skip-camera-profile-check",
+        action="store_true",
+        help="Validate per-frame BOP intrinsics without enforcing one global camera profile.",
+    )
     parser.add_argument("--max-checks", type=int, default=2000)
+    parser.add_argument(
+        "--bbox-tolerance",
+        type=int,
+        default=1,
+        help="Maximum per-coordinate pixel difference between equivalent mask bounding boxes.",
+    )
+    parser.add_argument(
+        "--min-visib-fract",
+        type=float,
+        default=0.0,
+        help="Ignore annotations at or below this visibility, matching the training loader.",
+    )
+    parser.add_argument("--min-visible-pixels", type=int, default=0)
     parser.add_argument("--seed", type=int, default=2208)
     parser.add_argument("--require-complete-xyz", action="store_true")
     parser.add_argument("--max-xyz-depth-error-mm", type=float, default=3.0)
+    parser.add_argument("--min-retained-visible-fraction", type=float, default=0.50)
     parser.add_argument("--orange-models-dir", type=Path, default=Path("datasets/BOP_DATASETS/ycbv_orange_centered/models"))
     parser.add_argument("--extra-models-dir", type=Path, default=Path("datasets/BOP_DATASETS/ycbv_extra_objects/models"))
     parser.add_argument("--fruit-models-dir", type=Path, default=Path("datasets/BOP_DATASETS/ycbv_fruit_objects/models"))
@@ -89,12 +123,15 @@ def main() -> None:
         points = np.asarray(inout.load_ply(str(model_path), vertex_scale=1.0)["pts"], dtype=np.float32)
         model_bounds[obj_id] = (points.min(axis=0), points.max(axis=0))
     scenes = find_scenes(root)
+    if args.scene_ids:
+        selected_scenes = parse_scene_ids(args.scene_ids)
+        scenes = [path for path in scenes if int(path.name) in selected_scenes]
     if not scenes:
         raise FileNotFoundError(f"No BOP scenes found under {root}")
 
     expected_K = None
     expected_size = None
-    if args.camera_profile.is_file():
+    if not args.skip_camera_profile_check and args.camera_profile.is_file():
         profile = json.loads(args.camera_profile.read_text(encoding="utf-8"))["render_color"]
         expected_K = np.asarray(profile["K"], dtype=np.float64).reshape(3, 3)
         expected_size = (int(profile["width"]), int(profile["height"]))
@@ -118,9 +155,14 @@ def main() -> None:
                 obj_id = int(annotation["obj_id"])
                 if obj_id not in obj_ids:
                     continue
+                instance_info = info[image_key][instance_index]
+                if float(instance_info.get("visib_fract", 1.0)) <= args.min_visib_fract:
+                    continue
+                if int(instance_info.get("px_count_visib", 0)) <= args.min_visible_pixels:
+                    continue
                 per_object[obj_id] += 1
                 annotations.append(
-                    (scene_path, int(image_key), instance_index, annotation, info[image_key][instance_index], camera[image_key])
+                    (scene_path, int(image_key), instance_index, annotation, instance_info, camera[image_key])
                 )
 
     rng = np.random.default_rng(args.seed)
@@ -163,7 +205,7 @@ def main() -> None:
                 if np.asarray(xyz_info["xyz_crop"]).shape != (1, 1, 3) or np.any(xyz_info["xyz_crop"]):
                     errors.append(f"{prefix}: fully occluded instance must have a zero 1x1 xyz crop")
             continue
-        if not bbox_close(mask_bbox, info["bbox_visib"]):
+        if not bbox_close(mask_bbox, info["bbox_visib"], tolerance=args.bbox_tolerance):
             errors.append(f"{prefix}: bbox_visib={info['bbox_visib']} mask_bbox={mask_bbox}")
 
         if expected_size is not None and (depth_raw.shape[1], depth_raw.shape[0]) != expected_size:
@@ -186,7 +228,7 @@ def main() -> None:
         xyz_info = mmcv.load(str(xyz_path))
         xyxy = [int(value) for value in xyz_info["xyxy"]]
         expected_xyxy = [mask_bbox[0], mask_bbox[1], mask_bbox[0] + mask_bbox[2] - 1, mask_bbox[1] + mask_bbox[3] - 1]
-        if not bbox_close(xyxy, expected_xyxy):
+        if not bbox_close(xyxy, expected_xyxy, tolerance=args.bbox_tolerance):
             errors.append(f"{prefix}: xyz xyxy={xyxy} expected={expected_xyxy}")
             continue
 
@@ -218,9 +260,10 @@ def main() -> None:
         nonzero = np.linalg.norm(points_obj, axis=1) > 1e-8
         retained_fraction = float(nonzero.mean())
         retained_xyz_fractions.append(retained_fraction)
-        if retained_fraction < 0.50:
+        if retained_fraction < args.min_retained_visible_fraction:
             errors.append(
-                f"{prefix}: only {retained_fraction:.3%} visible points remain after mesh-bound filtering"
+                f"{prefix}: only {retained_fraction:.3%} visible points remain after mesh-bound filtering "
+                f"(< {args.min_retained_visible_fraction:.1%})"
             )
 
         nonzero_points = points_obj[nonzero]

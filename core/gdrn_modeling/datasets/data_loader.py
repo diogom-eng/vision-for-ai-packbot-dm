@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import copy
+import json
 import logging
 import os.path as osp
 import pickle
@@ -38,6 +39,35 @@ from .data_loader_online import GDRN_Online_DatasetFromList
 from lib.utils.config_utils import try_get_key
 
 logger = logging.getLogger(__name__)
+
+
+def sample_pm_model_points(points, num, obj_id, model_path, loss_cfg, rng=np.random):
+    """Sample PM points, optionally emphasizing precomputed semantic vertices."""
+    salient_fraction = float(loss_cfg.get("PM_SALIENT_POINT_FRAC", 0.0))
+    salient_obj_ids = {int(value) for value in loss_cfg.get("PM_SALIENT_OBJ_IDS", [])}
+    if salient_fraction <= 0 or int(obj_id) not in salient_obj_ids:
+        keep_idx = rng.choice(len(points), num, replace=False)
+        return points[keep_idx, :]
+
+    metadata_path = osp.join(osp.dirname(model_path), "pm_salient_vertex_ids.json")
+    if not osp.isfile(metadata_path):
+        raise FileNotFoundError(
+            f"Semantic PM sampling is enabled for object {obj_id}, but {metadata_path} is missing"
+        )
+    with open(metadata_path, encoding="utf-8") as handle:
+        metadata = json.load(handle)
+    salient_ids = np.asarray(metadata.get(str(int(obj_id)), []), dtype=np.int64)
+    salient_ids = np.unique(salient_ids[(salient_ids >= 0) & (salient_ids < len(points))])
+    if len(salient_ids) == 0:
+        raise ValueError(f"No valid semantic PM vertices for object {obj_id} in {metadata_path}")
+
+    salient_num = min(num, max(1, int(round(num * salient_fraction))))
+    uniform_num = num - salient_num
+    uniform_ids = rng.choice(len(points), uniform_num, replace=False)
+    emphasized_ids = rng.choice(salient_ids, salient_num, replace=salient_num > len(salient_ids))
+    keep_idx = np.concatenate([uniform_ids, emphasized_ids])
+    rng.shuffle(keep_idx)
+    return points[keep_idx, :]
 
 
 def transform_instance_annotations(annotation, transforms, image_size, *, keypoint_hflip_indices=None):
@@ -250,9 +280,19 @@ class GDRN_DatasetFromList(Base_DatasetFromList):
                 num = pts.shape[0]
 
         num = min(num, cfg.MODEL.POSE_NET.LOSS_CFG.NUM_PM_POINTS)
-        for i in range(len(cur_model_points)):
-            keep_idx = np.random.choice(len(cur_model_points[i]), num, replace=False)
-            cur_model_points[i] = cur_model_points[i][keep_idx, :]
+        for i, obj_name in enumerate(objs):
+            obj_id = data_ref.obj2id[obj_name]
+            if hasattr(data_ref, "model_paths_by_id"):
+                model_path = data_ref.model_paths_by_id[obj_id]
+            else:
+                model_path = osp.join(data_ref.model_dir, f"obj_{obj_id:06d}.ply")
+            cur_model_points[i] = sample_pm_model_points(
+                cur_model_points[i],
+                num,
+                obj_id,
+                model_path,
+                cfg.MODEL.POSE_NET.LOSS_CFG,
+            )
 
         self.model_points[dataset_name] = cur_model_points
         return self.model_points[dataset_name]
@@ -901,6 +941,7 @@ def build_gdrn_train_loader(cfg, dataset_names):
         aspect_ratio_grouping=cfg.DATALOADER.ASPECT_RATIO_GROUPING,
         num_workers=cfg.DATALOADER.NUM_WORKERS,
         persistent_workers=cfg.DATALOADER.PERSISTENT_WORKERS,
+        pin_memory=cfg.DATALOADER.get("PIN_MEMORY", False),
     )
 
 

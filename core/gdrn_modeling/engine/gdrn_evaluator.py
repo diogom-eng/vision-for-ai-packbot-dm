@@ -1179,7 +1179,7 @@ def get_pnp_ransac_pose(cfg, _input, out_dict, inst_i, out_i):
         )
     else:
         logger.warning("num points: {}".format(len(img_points)))
-        pose_est = -100 * np.ones((3, 4), dtype=np.float32)
+        pose_est = np.full((3, 4), np.nan, dtype=np.float32)
     return pose_est
 
 

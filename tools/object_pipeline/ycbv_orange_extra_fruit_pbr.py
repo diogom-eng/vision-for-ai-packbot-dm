@@ -113,6 +113,7 @@ class YCBVOrangeExtraFruitPBRDataset:
         self.num_to_load = data_cfg["num_to_load"]
         self.filter_invalid = data_cfg.get("filter_invalid", True)
         self.scene_ids = data_cfg.get("scene_ids", None)
+        self.image_id_ranges = data_cfg.get("image_id_ranges", {})
 
         assert osp.exists(self.dataset_root), self.dataset_root
         self.cat_ids = [YCBV_ORANGE_EXTRA_FRUIT_OBJ2ID[obj_name] for obj_name in self.objs]
@@ -163,6 +164,13 @@ class YCBVOrangeExtraFruitPBRDataset:
 
             for str_im_id in tqdm(gt_dict, postfix=f"{scene_id}"):
                 int_im_id = int(str_im_id)
+                image_id_range = self.image_id_ranges.get(
+                    scene_id, self.image_id_ranges.get(str(scene_id))
+                )
+                if image_id_range is not None:
+                    start, end = image_id_range
+                    if not int(start) <= int_im_id < int(end):
+                        continue
                 rgb_path = osp.join(scene_root, "rgb/{:06d}.jpg").format(int_im_id)
                 depth_path = osp.join(scene_root, "depth/{:06d}.png".format(int_im_id))
                 assert osp.exists(rgb_path), rgb_path
@@ -521,6 +529,219 @@ SPLITS_YCBV_ORANGE_EXTRA_FRUIT_PBR = dict(
         filter_invalid=True,
         ref_key="ycbv_orange_extra_fruit",
     ),
+    ycbv33_author_pilemix70_newfocus_30000_pbr_train27k=dict(
+        name="ycbv33_author_pilemix70_newfocus_30000_pbr_train27k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_pilemix70_newfocus_30000/train_pbr"),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_pilemix70_newfocus_30000/train_pbr/xyz_crop"
+        ),
+        scene_ids=list(range(27)),
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_author_pilemix70_newfocus_30000_pbr_val3k=dict(
+        name="ycbv33_author_pilemix70_newfocus_30000_pbr_val3k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_pilemix70_newfocus_30000/train_pbr"),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv33_author_pilemix70_newfocus_30000/train_pbr/xyz_crop"
+        ),
+        scene_ids=list(range(27, 30)),
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_author_toothpaste_whitefocus_10000_pbr_train9k=dict(
+        name="ycbv33_author_toothpaste_whitefocus_10000_pbr_train9k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_pilemix70_toothpaste_whitefocus_10000/train_pbr",
+        ),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_pilemix70_toothpaste_whitefocus_10000/train_pbr/xyz_crop",
+        ),
+        scene_ids=list(range(9)),
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_author_toothpaste_whitefocus_10000_pbr_val1k=dict(
+        name="ycbv33_author_toothpaste_whitefocus_10000_pbr_val1k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_pilemix70_toothpaste_whitefocus_10000/train_pbr",
+        ),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        xyz_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_pilemix70_toothpaste_whitefocus_10000/train_pbr/xyz_crop",
+        ),
+        scene_ids=[9],
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_author_toothpaste_blue_red_10000_pbr_train9k=dict(
+        name="ycbv33_author_toothpaste_blue_red_10000_pbr_train9k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_pilemix70_toothpaste_blue_red_10000/train_pbr",
+        ),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        scene_ids=list(range(9)),
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+    ycbv33_author_toothpaste_blue_red_10000_pbr_val1k=dict(
+        name="ycbv33_author_toothpaste_blue_red_10000_pbr_val1k",
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=osp.join(
+            DATASETS_ROOT,
+            "BOP_DATASETS/ycbv33_author_pilemix70_toothpaste_blue_red_10000/train_pbr",
+        ),
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"),
+        extra_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"),
+        fruit_models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"),
+        scene_ids=[9],
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    ),
+)
+
+
+def _add_pose120k_detector_split(
+    name, dataset_name, scene_ids, image_id_ranges=None, scene_image_sizes=None
+):
+    dataset_root = osp.join(DATASETS_ROOT, f"BOP_DATASETS/{dataset_name}/train_pbr")
+    SPLITS_YCBV_ORANGE_EXTRA_FRUIT_PBR[name] = dict(
+        name=name,
+        objs=YCBV_ORANGE_EXTRA_FRUIT_OBJECTS,
+        dataset_root=dataset_root,
+        models_root=osp.join(DATASETS_ROOT, "BOP_DATASETS/ycbv/models"),
+        orange_models_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv_orange_centered/models"
+        ),
+        extra_models_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv_extra_objects/models"
+        ),
+        fruit_models_root=osp.join(
+            DATASETS_ROOT, "BOP_DATASETS/ycbv_fruit_objects/models"
+        ),
+        xyz_root=osp.join(dataset_root, "xyz_crop"),
+        scene_ids=scene_ids,
+        image_id_ranges=image_id_ranges or {},
+        scene_image_sizes=scene_image_sizes or {},
+        with_masks=True,
+        with_depth=True,
+        height=480,
+        width=640,
+        use_cache=True,
+        num_to_load=-1,
+        filter_invalid=True,
+        ref_key="ycbv_orange_extra_fruit",
+    )
+
+
+_add_pose120k_detector_split(
+    "ycbv33_author_authors_randomized_30000_pbr_train30k",
+    "ycbv33_author_authors_randomized_30000",
+    list(range(30)),
+)
+_add_pose120k_detector_split(
+    "ycbv33_author_pilemix70_newfocus_30000_pbr_train30k",
+    "ycbv33_author_pilemix70_newfocus_30000",
+    list(range(30)),
+)
+_add_pose120k_detector_split(
+    "ycbv33_author_pilemix70_newfocus_v2_30000_pbr_train30k",
+    "ycbv33_author_pilemix70_newfocus_v2_30000",
+    list(range(30)),
+)
+_add_pose120k_detector_split(
+    "ycbv33_author_toothpaste_whitefocus_10000_pbr_train10k",
+    "ycbv33_author_pilemix70_toothpaste_whitefocus_10000",
+    list(range(10)),
+)
+_add_pose120k_detector_split(
+    "ycbv33_multidomain_physics_50000_pbr_train15k_pose120k",
+    "ycbv33_multidomain_physics_50000",
+    list(range(30, 45)) + [47],
+    image_id_ranges={44: (500, 1000), 47: (500, 1000)},
+    scene_image_sizes=MULTIDOMAIN_SCENE_SIZES,
+)
+_add_pose120k_detector_split(
+    "ycbv33_multidomain_physics_50000_pbr_val5k_balanced_pose120k",
+    "ycbv33_multidomain_physics_50000",
+    [44, 45, 46, 47, 48, 49],
+    image_id_ranges={44: (0, 500), 47: (0, 500)},
+    scene_image_sizes=MULTIDOMAIN_SCENE_SIZES,
+)
+_add_pose120k_detector_split(
+    "ycbv33_independent_val10k_author7k",
+    "ycbv33_independent_val10k_20261009",
+    list(range(7)),
+)
+_add_pose120k_detector_split(
+    "ycbv33_independent_val10k_lab3k",
+    "ycbv33_independent_val10k_20261009",
+    list(range(7, 10)),
 )
 
 

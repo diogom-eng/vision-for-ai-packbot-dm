@@ -133,9 +133,17 @@ MODEL = dict(
             PM_DISENTANGLE_Z=False,  # disentangle R/xy/z
             PM_T_USE_POINTS=True,
             PM_LW=1.0,
+            # Optional semantic-region oversampling for point matching. The
+            # vertex IDs are read from pm_salient_vertex_ids.json beside the
+            # corresponding BOP model. Disabled by default.
+            PM_SALIENT_POINT_FRAC=0.0,
+            PM_SALIENT_OBJ_IDS=[],
             # rot loss ----------------------------
             ROT_LOSS_TYPE="angular",  # angular | L2
             ROT_LW=0.0,
+            # Optional 0-based dataset labels receiving the explicit rotation
+            # loss. An empty list preserves the original all-class behavior.
+            ROT_CLASS_LABELS=[],
             # centroid loss -----------------------
             CENTROID_LOSS_TYPE="L1",
             CENTROID_LW=1.0,

@@ -178,19 +178,26 @@ def pnp_v2(
     points_2d = np.ascontiguousarray(points_2d.astype(np.float64))
     points_3d = np.ascontiguousarray(points_3d.astype(np.float64))
     camera_matrix = camera_matrix.astype(np.float64)
-    if not ransac:
-        _, R_exp, t = cv2.solvePnP(points_3d, points_2d, camera_matrix, dist_coeffs, flags=method)
-    else:
-        _, R_exp, t, inliers = cv2.solvePnPRansac(
-            points_3d,
-            points_2d,
-            camera_matrix,
-            dist_coeffs,
-            # flags=cv2.SOLVEPNP_EPNP,
-            flags=method,
-            reprojectionError=ransac_reprojErr,
-            iterationsCount=ransac_iter,
-        )
+    try:
+        if not ransac:
+            success, R_exp, t = cv2.solvePnP(
+                points_3d, points_2d, camera_matrix, dist_coeffs, flags=method
+            )
+        else:
+            success, R_exp, t, inliers = cv2.solvePnPRansac(
+                points_3d,
+                points_2d,
+                camera_matrix,
+                dist_coeffs,
+                # flags=cv2.SOLVEPNP_EPNP,
+                flags=method,
+                reprojectionError=ransac_reprojErr,
+                iterationsCount=ransac_iter,
+            )
+    except cv2.error:
+        return np.full((3, 4), np.nan, dtype=np.float64)
+    if not success or R_exp is None or t is None:
+        return np.full((3, 4), np.nan, dtype=np.float64)
     # , None, None, False, cv2.SOLVEPNP_UPNP)
 
     # R_exp, t, _ = cv2.solvePnPRansac(points_3D,

@@ -52,8 +52,8 @@ events.out.tfevents*
 # VSCode editor settings
 .vscode
 
-# project dirs
-/models
+# Model weights in /models are tracked through Git LFS.
+!models/*.pth
 
 #external/*
 
