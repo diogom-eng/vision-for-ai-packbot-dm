@@ -60,7 +60,9 @@ PYTHON=python bash scripts_diogo/run_new_objects_postprocess_v5.sh \
   --live output/live_session_results.json
 ```
 
-Stop the process cleanly to allow its final report to be written. A robot bridge or camera-to-base transform is deployment-specific and is not provided as a ready-to-run command in this repository.
+Stop the process cleanly to allow its final report to be written. This general V5 launcher does not publish the per-frame state expected by the robot bridge.
+
+For the distinct Baxter deployment profile, see [Baxter application](BAXTER_APPLICATION.md). Its verified filtered vision variant publishes an atomic per-update pose file for the robot bridge, unlike the final-report JSON described in this section.
 
 ## 5. Generate and validate training data
 

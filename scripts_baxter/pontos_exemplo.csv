@@ -1,0 +1,8 @@
+# Pontos sintéticos para testar o formato e o script. NÃO são uma calibração real.
+# Substituir todos os valores por pares medidos no setup atual (metros).
+nome,cam_x,cam_y,cam_z,base_x,base_y,base_z
+sample_1,0.00,0.00,0.70,0.50,0.10,0.20
+sample_2,0.10,0.00,0.70,0.50,0.20,0.20
+sample_3,0.00,0.10,0.70,0.40,0.10,0.20
+sample_4,0.00,0.00,0.80,0.50,0.10,0.30
+sample_5,0.10,0.10,0.80,0.40,0.20,0.30

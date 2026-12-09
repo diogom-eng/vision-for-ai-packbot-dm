@@ -55,6 +55,9 @@ events.out.tfevents*
 # Model weights in /models are tracked through Git LFS.
 !models/*.pth
 
+# Internal Baxter manual contains machine credentials and must remain local.
+/docs/manual_baxter_pipeline/
+
 #external/*
 
 # Local/runtime data that must never be pushed to the private code backups.

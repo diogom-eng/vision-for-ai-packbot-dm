@@ -9,6 +9,7 @@ The original GDRNPP implementation and its license remain in this repository. Th
 1. Install Git LFS and clone with `git lfs pull`.
 2. Follow the [training and inference guide](docs/TRAINING_AND_INFERENCE.md) for the environment, required assets, exact commands, and output paths.
 3. Use the [model checksums](models/SHA256SUMS) to verify downloaded checkpoints.
+4. For the laboratory Baxter deployment, read the [Baxter application guide](docs/BAXTER_APPLICATION.md). It distinguishes included components from the external robot, planner, and cascade software.
 
 ## Included checkpoints
 
@@ -31,6 +32,7 @@ Weights are stored in Git LFS. A normal Git checkout without LFS leaves small po
 | `datasets/BOP_DATASETS/` | Local dataset layout and added-object meshes |
 | `my_test_scene/run_bag_yolox_33_classaware_pose_hulls.py` | Offline or live RGB-D inference |
 | `scripts_diogo/run_new_objects_postprocess_v5.sh` | V5 offline example |
+| `scripts_baxter/` | Live deployment, grasp bridge, calibration, and Baxter ROS integration snapshots |
 | `models/` | Four released checkpoints and checksums |
 
 The repository does not include the official YCB-V image corpus or the authors' YCB-V pose weights. The combined 21 plus 11 object mode needs those separately. The included four checkpoints are sufficient for the added-object inference path once the stated meshes and environment are available.
