@@ -41,6 +41,20 @@ The render outputs follow BOP layout: `train_pbr/<scene>/rgb`, `depth`, `mask`, 
 
 The adapted BlenderProc renderer loads the textured YCB-V and added-object meshes, samples cluttered arrangements, lets rigid bodies settle on support geometry, and varies viewpoints, lighting, materials, and backgrounds. The later pile families render ten camera views per layout, seven near and three far. Their near and far camera radii are approximately 0.61 to 0.90 m and 0.88 to 1.24 m. For each frame, the base intrinsic matrix is drawn from YCB-V UW with probability 0.70 or YCB-V CMU with probability 0.30. Focal length is scaled from 0.82 to 1.18, with principal-point jitter up to 16 horizontal and 12 vertical pixels. The sampled matrix is written with the corresponding frame annotation. Laboratory views use the measured RealSense calibration from `configs/camera/camera_profile_realsense_lab.json` in the relevant branch. Four lighting regimes and restrained material variation broaden appearance while preserving product cues. The writer emits RGB, depth, masks, poses, visibility, and detection boxes from the same scene state. The white and blue/red variants change the toothpaste material and visibility constraints, not its global class ID.
 
+For the latest Pilemix v2 render, the launcher records the following concrete settings. These are configuration values for that render family, not universal BlenderProc defaults.
+
+| Setting | Pilemix v2 value |
+| --- | --- |
+| Layout and output | 30 chunks of 1,000 images, 10 views per settled layout, 24 render samples |
+| Camera | `pile_mix70`, 7 near and 3 far views, sampled UW/CMU intrinsics with 0.70/0.30 probability |
+| Intrinsic variation | Focal multiplier 0.82 to 1.18, principal-point jitter 16 px horizontally and 12 px vertically |
+| Physics | 3 to 10 seconds of settling per layout, before camera views are rendered |
+| Appearance | Object-domain randomization probability 0.30 and neutralization probability 0.25, with varied author-style lighting |
+| Pear | Balanced upright/lying profile, 50% of layouts in each state |
+| Rejection and repeat | Scene-level validation, at most three attempts per failed chunk, rejected attempts kept separately |
+
+The author-randomized base launcher uses 25 views per arrangement and a default object-domain randomization probability of 0. Its Pilemix wrappers override those values to 10 views and 0.30. The white-toothpaste and blue/red launchers additionally specify their respective face-visibility constraints. Inspect the launchers before rerunning a source because their environment overrides, seed bases, and material paths are part of the render recipe.
+
 The wrappers above call the same adapted renderer with different environment settings. `scripts_data/render_component.sh` sets the exact dataset name and output link, including the Pilemix v1 name that differs from its historical launcher's default. Use `--print` to inspect a run without rendering:
 
 ```bash
