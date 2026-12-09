@@ -3617,6 +3617,8 @@ def main():
                     break
             if int(args.max_frames) > 0 and processed_frames >= int(args.max_frames):
                 break
+    except KeyboardInterrupt:
+        print("Inference stopped by operator.", flush=True)
     finally:
         if writer is not None:
             writer.release()
