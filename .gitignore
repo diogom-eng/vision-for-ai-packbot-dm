@@ -60,7 +60,7 @@ events.out.tfevents*
 
 #external/*
 
-# Local/runtime data that must never be pushed to the private code backups.
+# Local/runtime data that must never be published.
 /.cache/
 /logs/
 *.bag
@@ -75,21 +75,10 @@ events.out.tfevents*
 *.core
 core.*
 
-# Third-party checkouts and generated refiner state. Their source repositories
-# remain reproducible; our integration code under third_party is still tracked.
+# Third-party checkouts and locally prepared object geometry.
 /bop_toolkit/
 /det/yolox_official/
-/third_party/gdrnpp_pose_refine/model_weights/
-/third_party/gdrnpp_pose_refine/local_data/
-/third_party/gdrnpp_pose_refine/temporary_cache/
-/third_party/gdrnpp_pose_refine/output/
-/third_party/gdrnpp_pose_refine/outputs/
-
-# Preserve the small original custom-object assets despite the global image
-# exclusions above. These files are needed to rebuild the generated datasets.
-!assets/source_models/new_objects/**/*.jpg
-!assets/source_models/new_objects/**/*.jpeg
-!assets/source_models/new_objects/**/*.png
-!assets/source_models/orange/**/*.jpg
-!assets/source_models/orange/**/*.jpeg
-!assets/source_models/orange/**/*.png
+/third_party/gdrnpp_pose_refine/
+/assets/source_models/
+/new objects/
+/orange/

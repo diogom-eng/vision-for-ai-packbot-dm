@@ -1,10 +1,10 @@
 # Synthetic-to-real 6D object pose estimation
 
-This private research repository extends the [authors' GDRNPP BOP 2022 codebase](https://github.com/shanice-l/gdrnpp_bop2022) with a 33-class YOLOX-X detector, an 11-object class-aware pose estimator, BlenderProc scene generation, RGB-D inference, and Baxter integration. The detector covers 21 YCB-V objects plus 12 added classes. The released custom pose model covers 11 added objects, excluding peach.
+This research repository extends the [authors' GDRNPP BOP 2022 codebase](https://github.com/shanice-l/gdrnpp_bop2022) with a 33-class YOLOX-X detector, an 11-object class-aware pose estimator, BlenderProc scene generation, RGB-D inference, and Baxter integration. The detector covers 21 YCB-V objects plus 12 added classes. The released custom pose model covers 11 added objects, excluding peach.
 
 This is an independent research extension, **not an official GDRNPP release**. The original framework belongs to its authors. The laboratory additions are identified in [`NOTICE`](NOTICE), and [the public-release audit](docs/PUBLIC_RELEASE_AUDIT.md) records materials whose redistribution rights still need confirmation. The thesis and paper PDFs are shared with the author's permission. Do not interpret the upstream Apache-2.0 license as a blanket license for meshes, textures, or weights.
 
-**Get started 🚀:** install Git LFS, clone this repository, run `git lfs pull`, and follow the [environment and asset guide](docs/TRAINING_AND_INFERENCE.md). All commands below run from the repository root in the `gdrnpp` environment. Dataset images, RealSense recordings, the authors' YCB-V pose weights, and external Baxter planner/cascade weights are not bundled.
+**Get started 🚀:** install Git LFS, clone this repository, run `git lfs pull`, and follow the [environment and asset guide](docs/TRAINING_AND_INFERENCE.md). All commands below run from the repository root in the `gdrnpp` environment. Custom object meshes and textures must be obtained separately from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment) and prepared locally. Dataset images, RealSense recordings, the authors' YCB-V pose weights, and external Baxter planner/cascade weights are not bundled.
 
 | Area | Guide |
 | --- | --- |
@@ -74,11 +74,11 @@ Those validation images informed checkpoint selection, so their scores are not a
 
 ## Refinement module
 
-The third-party RGB-D refinement module was **explored but not used in the released V5 or Baxter results**. It is separate from V5's sensor-depth translation correction. No refinement checkpoint is released here.
+The third-party RGB-D refinement module was **explored but not used in the released V5 or Baxter results**. It is separate from V5's sensor-depth translation correction. Its source is not vendored here. See the authors' [pose_refine branch](https://github.com/shanice-l/gdrnpp_bop2022/tree/pose_refine). No refinement checkpoint is released here.
 
 ### Train
 
-Experimental preparation is under `tools/object_pipeline/setup_new12_refiner_training.py` and `tools/object_pipeline/train_new12_rgbd_refiner.sh`. It requires separately obtained official refiner weights and complete prepared data. It is not part of the default training route.
+Experimental preparation is under `tools/object_pipeline/setup_new12_refiner_training.py` and `tools/object_pipeline/train_new12_rgbd_refiner.sh`. These scripts were written against a locally adapted copy of the authors' refinement branch, so cloning that branch alone does not reproduce the experiment. They require a separate refinement installation, official initialization weights, and prepared data. They are not part of the supported training route.
 
 ### Test
 
@@ -125,4 +125,4 @@ The [GDRNPP authors request both citations](https://github.com/shanice-l/gdrnpp_
 
 ### Cite this extension
 
-For scientific context, cite Diogo Marques Martins, [*Vision for AI-PackBOT: Detection and Pose Estimation of Objects for Autonomous Packing*](docs/publications/Thesis_Diogo_Martins.pdf), Master's thesis, Instituto Superior Tecnico, and Diogo Martins et al., [*Adding New Objects to a 6-DoF Pose Estimation Pipeline with Synthetic Data Only: A Reproducible Procedure Validated on a Robot*](docs/publications/Paper_Diogo_Martins.pdf). Both PDFs are available here through Git LFS. The original framework and license remain attributed to the GDRNPP authors. The original OBJ/material/texture assets under [`assets/source_models/`](assets/source_models/) came from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment), while the prepared BOP meshes stay under `datasets/BOP_DATASETS/`. The source repository is public but does not state a redistribution license, as recorded in the [release audit](docs/PUBLIC_RELEASE_AUDIT.md). Early experiments are preserved under [`dev_scripts/`](dev_scripts/README.md) but are not part of the supported run path. Validate downloaded weights with `cd models && sha256sum -c SHA256SUMS`.
+For scientific context, cite Diogo Marques Martins, [*Vision for AI-PackBOT: Detection and Pose Estimation of Objects for Autonomous Packing*](docs/publications/Thesis_Diogo_Martins.pdf), Master's thesis, Instituto Superior Tecnico, and Diogo Martins et al., [*Adding New Objects to a 6-DoF Pose Estimation Pipeline with Synthetic Data Only: A Reproducible Procedure Validated on a Robot*](docs/publications/Paper_Diogo_Martins.pdf). Both PDFs are available here through Git LFS. The original framework and license remain attributed to the GDRNPP authors. Source and derived custom-object meshes/textures are not distributed here; obtain them from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment) and follow the [asset preparation guide](docs/SYNTHETIC_DATA_PIPELINE.md#2-add-one-physical-object). Early experiments are preserved under [`dev_scripts/`](dev_scripts/README.md) but are not part of the supported run path. Validate downloaded weights with `cd models && sha256sum -c SHA256SUMS`.

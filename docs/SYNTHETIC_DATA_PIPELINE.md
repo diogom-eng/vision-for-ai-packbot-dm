@@ -14,16 +14,33 @@ blenderproc download cc_textures
 python scripts_data/check_synthetic_corpora.py --manifest-only
 ```
 
-The BlenderProc download is large and requires network access. The renderers also require the official YCB-V BOP models, the custom textured models in this repository, CC textures, NVIDIA GPU rendering, and enough free space for the selected corpus. On the training host the generated components occupied roughly 2.6 to 29 GB each. Choose a separate data volume rather than placing all renders in Git.
+The BlenderProc download is large and requires network access. The renderers also require the official YCB-V BOP models, custom textured models prepared locally from the source assets below, CC textures, NVIDIA GPU rendering, and enough free space for the selected corpus. On the training host the generated components occupied roughly 2.6 to 29 GB each. Choose a separate data volume rather than placing all renders in Git.
 
 ## 2. Add one physical object
 
-1. Measure the object and define one metric object frame: origin, axes, handedness, dimensions, and any task-relevant symmetry. The source OBJ/MTL/texture assets used here came from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment) and are retained under `assets/source_models/`. Prepare a textured render mesh plus a PLY pose mesh in the **same** frame. A PLY may be derived from the OBJ, but check units, origin, normals, and silhouette after conversion. The source repository's public availability does not itself establish permission to redistribute its assets.
+1. Measure the object and define one metric object frame: origin, axes, handedness, dimensions, and any task-relevant symmetry. Obtain the source OBJ/MTL/texture assets directly from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment). Fruit and orange models are under `Assets/My Assets/YCB objects/Object Models/`, with textures under `Assets/My Assets/YCB objects/Materials/`. Toothbrush, toothpaste, and carton models are under `Assets/My Assets/Other objects/Object models/`, with textures under `Assets/My Assets/Other objects/Materials/`. The source repository's public availability does not itself establish permission to redistribute its assets. Prepare a textured render mesh plus a PLY pose mesh in the **same** frame. A PLY may be derived from the OBJ, but check units, origin, normals, and silhouette after conversion.
 2. Assign one unused global BOP ID. The demonstrated detector uses IDs 1 to 33. The custom pose network uses IDs 22 to 30, 32, and 33. ID 31 is retained as a detector class and rendered distractor, but not a custom pose target.
-3. Place textured assets alongside the existing custom assets under `datasets/BOP_DATASETS/ycbv_extra_objects_textured/models/` or `ycbv_fruit_objects_textured/models/`, and metric PLY geometry under the corresponding `ycbv_extra_objects/models/` or `ycbv_fruit_objects/models/`. Register diameter, bounds, and symmetry in the relevant `models_info.json`. Generate surface samples in `fps_points.pkl` from the final PLY.
+3. Copy the selected source OBJs and textures into local `datasets/BOP_DATASETS/new_objects_raw/` and `new_fruit_raw/` directories. Run `python tools/object_pipeline/prepare_new_objects.py` and `python tools/object_pipeline/prepare_fruit_objects.py` to generate the corresponding textured OBJ and metric PLY models. The scripts use the filenames and ID mappings declared in their `OBJECTS` lists. Prepare orange separately as ID 22, preserving its original textured model for rendering under `ycb_custom_centered/models/` and its matching metric pose model under `ycbv_orange_centered/models/`. Check both against the measured object before use. These generated asset directories are local and excluded from Git. Register diameter, bounds, and symmetry in each `models_info.json`; generate `fps_points.pkl` from the final PLY where required by pose training.
 4. Add the ID and textured model path to the renderer's target-object mapping in `tools/object_pipeline/render_ycbv33_multidomain_physics.py`. Keep the same ID in the BOP annotation writer and in the detector mapping in `tools/object_pipeline/ycbv_orange_extra_fruit_pbr.py`.
 5. Add the pose target to `tools/object_pipeline/gdrn_ycbv_new_pbr.py` only if a pose channel is required. Update the class-aware model configuration and inference routing to the new pose-channel order. A detector class without a trained pose channel must never be routed to that model.
 6. Render a small preview, project the PLY under known rotations onto the textured render, and inspect scale, axes, visible masks, boxes, and class ID. Then generate the production corpus, create dense XYZ crops, validate it, train, and test with real RGB-D before enabling robot requests.
+
+For the demonstrated object set, fetch the upstream assets into a directory **outside** this repository and copy only the needed files into the ignored local dataset area. The two preparation scripts above read the exact OBJ and texture filenames shown here. The orange source must also be converted into the centered render and pose frames used by ID 22; the two preparation scripts do not perform that step.
+
+| Source in BoxED_Environment | Local input directory | Models |
+| --- | --- | --- |
+| `Assets/My Assets/Other objects/Object models/` and `Materials/` | `datasets/BOP_DATASETS/new_objects_raw/` | `Toothpaste and Brush.obj`, both egg-carton OBJs, and their three JPG textures |
+| `Assets/My Assets/YCB objects/Object Models/` and `Materials/` | `datasets/BOP_DATASETS/new_fruit_raw/` | Apple, lemon, strawberry, pear, peach, plum, and golf-ball OBJs and PNG textures |
+| The same YCB object folders | local orange preparation input | `017 Orange.obj` and `017 Orange texture.png` |
+
+```bash
+git clone --depth 1 https://github.com/andrejfsantos4/BoxED_Environment.git /path/outside/repository/BoxED_Environment
+# Copy the selected files into the local input directories above, then:
+python tools/object_pipeline/prepare_new_objects.py
+python tools/object_pipeline/prepare_fruit_objects.py
+```
+
+The source assets and locally generated meshes remain outside Git. Obtain and use them subject to the source author's terms. The prepared files are required to reproduce inference on the added classes, even when using the released model weights.
 
 The render outputs follow BOP layout: `train_pbr/<scene>/rgb`, `depth`, `mask`, `mask_visib`, `scene_camera.json`, `scene_gt.json`, `scene_gt_info.json`, and `scene_gt_coco.json`. Pose training additionally uses `train_pbr/xyz_crop`. BOP translations and mesh metadata are in millimetres, while runtime translations and XYZ crop values use metres. The ID and unit conversion must agree throughout the pipeline.
 
