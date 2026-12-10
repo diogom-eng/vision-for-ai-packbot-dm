@@ -8,8 +8,8 @@ Use Linux, an NVIDIA GPU with a compatible driver, Miniconda, and Git LFS. The i
 
 ```bash
 git lfs install
-git clone https://github.com/flashbanggreg-eng/gdrnpp-bop2022-lab-private.git
-cd gdrnpp-bop2022-lab-private
+git clone https://github.com/diogom-eng/vision-for-ai-packbot-dm.git
+cd vision-for-ai-packbot-dm
 git lfs pull
 bash scripts_diogo/install_inference_environment.sh gdrnpp
 conda activate gdrnpp

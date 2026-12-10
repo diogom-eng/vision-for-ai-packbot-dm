@@ -63,8 +63,8 @@ if git -C "$snapshot_dir" diff --cached --quiet; then
   exit 0
 fi
 
-git -C "$snapshot_dir" config user.name "Diogo Martins"
-git -C "$snapshot_dir" config user.email "flashbanggreg-eng@users.noreply.github.com"
+git -C "$snapshot_dir" config user.name "${BACKUP_GIT_NAME:-Diogo Martins}"
+git -C "$snapshot_dir" config user.email "${BACKUP_GIT_EMAIL:-diogom-eng@users.noreply.github.com}"
 git -C "$snapshot_dir" commit -q -m "Backup $label $(date -Iseconds)"
 git -C "$snapshot_dir" push origin HEAD:main
 git -C "$snapshot_dir" log -1 --oneline

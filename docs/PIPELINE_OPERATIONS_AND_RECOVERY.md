@@ -317,23 +317,22 @@ before restarting. This leaves an audit trail.
 
 ## Backups And Git
 
-The public `origin` belongs to the authors. Experimental work is backed up to
-private snapshot repositories. Datasets, rosbags, videos, generated outputs and
-checkpoints are intentionally excluded from Git.
+The upstream GDRNPP repository belongs to its authors. Experimental work can
+be backed up to a separate private snapshot repository. Datasets, rosbags,
+videos, and generated outputs are intentionally excluded from Git. The four
+released checkpoints in `models/` are tracked with Git LFS.
 
 PC Lab:
 
 ```bash
-bash tools/private_backup_snapshot.sh \
-  https://github.com/flashbanggreg-eng/gdrnpp-bop2022-lab-private.git lab
+bash tools/private_backup_snapshot.sh "$PRIVATE_BACKUP_REMOTE" lab
 ```
 
 Server:
 
 ```bash
 bash tools/private_backup_snapshot.sh \
-  git@github.com:flashbanggreg-eng/gdrnpp-bop2022-server-private.git \
-  server ~/.ssh/gdrnpp_server_backup
+  "$SERVER_BACKUP_REMOTE" server "$SERVER_BACKUP_KEY"
 ```
 
 Checkpoints and irreplaceable metadata require a separate HDD backup. Preserve

@@ -73,13 +73,13 @@ The sequence below follows the installed laboratory architecture. Open each comm
 
 Before opening the Baxter terminals, check `your_ip` in `~/baxter_ws/baxter.sh` against the robot-control host's current address from `hostname -I`. The installed script contained an obsolete address during this audit. It overrides a previously exported `ROS_IP`, so changing `ROS_IP` in the shell alone is insufficient. Update `your_ip` in that local ROS setup script, source it in each Baxter terminal, and confirm that `echo "$ROS_IP"` shows the current robot-control host address before enabling the robot. The Baxter hostname in `ROS_MASTER_URI` must also resolve and be reachable. Current connection details are kept outside this repository.
 
-On the robot-control host, obtain this private repository with Git LFS downloads disabled if only the robot-control scripts are needed. Install the three verified Python 2.7-compatible ROS snapshots in the existing Baxter examples workspace:
+On the robot-control host, obtain this repository with Git LFS downloads disabled if only the robot-control scripts are needed. Install the three verified Python 2.7-compatible ROS snapshots in the existing Baxter examples workspace:
 
 ```bash
-GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/flashbanggreg-eng/gdrnpp-bop2022-lab-private.git ~/gdrnpp-bop2022-lab-private
-install -m 755 ~/gdrnpp-bop2022-lab-private/scripts_baxter/endpoint_pose_bridge.py ~/baxter_ws/src/baxter_examples/scripts/
-install -m 755 ~/gdrnpp-bop2022-lab-private/scripts_baxter/packbot_safe_executor.py ~/baxter_ws/src/baxter_examples/scripts/
-install -m 755 ~/gdrnpp-bop2022-lab-private/scripts_baxter/demo_pipeline_dynplace.py ~/baxter_ws/src/baxter_examples/scripts/
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/diogom-eng/vision-for-ai-packbot-dm.git ~/vision-for-ai-packbot-dm
+install -m 755 ~/vision-for-ai-packbot-dm/scripts_baxter/endpoint_pose_bridge.py ~/baxter_ws/src/baxter_examples/scripts/
+install -m 755 ~/vision-for-ai-packbot-dm/scripts_baxter/packbot_safe_executor.py ~/baxter_ws/src/baxter_examples/scripts/
+install -m 755 ~/vision-for-ai-packbot-dm/scripts_baxter/demo_pipeline_dynplace.py ~/baxter_ws/src/baxter_examples/scripts/
 ```
 
 The `install` commands replace files of the same name. On an existing laboratory installation, review or back up its local versions first. The repository orchestrator reads the cascade SSH secret from an environment variable, unlike the installed snapshot that embedded it in source.
