@@ -28,8 +28,10 @@ are not uploaded. Public visibility would not by itself make the experiments
 fully reproducible without those data and external hardware/services.
 
 The previous private remote had copies of the excluded assets in old commits.
-Rewriting a branch does not guarantee that GitHub caches, pull-request refs,
-forks, or existing clones lose those blobs. Do not switch that repository's
-visibility until these residual copies and the remaining checkpoint-rights
-question have been addressed. A new public repository created from only the
-sanitized history is the safer publication route.
+After the sanitized `main` was pushed, an old pre-rewrite commit was still
+retrievable by its hash through the GitHub API. Rewriting a branch does not
+guarantee that GitHub caches, pull-request refs, forks, or existing clones lose
+those blobs. Do not switch that repository's visibility until these residual
+copies and the remaining checkpoint-rights question have been addressed. A
+new public repository created from only the sanitized history is the safer
+publication route.
