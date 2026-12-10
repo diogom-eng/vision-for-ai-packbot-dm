@@ -18,3 +18,6 @@ upstream main branch is documented in docs/PUBLIC_RELEASE_AUDIT.md.
 This notice does not grant rights to separately sourced 3D assets, textures,
 third-party refinement code, pretrained weights, or publications. Their
 redistribution status must be checked independently before public release.
+The original custom-object OBJ, material, and texture assets came from
+BoxED_Environment (GitHub: andrejfsantos4):
+https://github.com/andrejfsantos4/BoxED_Environment
