@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# Modified from upstream for this research extension; see NOTICE.
 """inference on dataset; save results; evaluate with custom evaluation
 funcs."""
 from copy import deepcopy

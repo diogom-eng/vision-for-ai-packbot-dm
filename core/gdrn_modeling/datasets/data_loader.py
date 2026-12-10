@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# Modified from upstream for this research extension; see NOTICE.
 import copy
 import json
 import logging

@@ -1,4 +1,5 @@
 import numpy as np
+# Modified from upstream for this research extension; see NOTICE.
 import math
 
 from scipy.linalg import logm

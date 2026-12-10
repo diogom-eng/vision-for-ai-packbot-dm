@@ -1,0 +1,20 @@
+Attribution and research extensions
+
+This repository builds on GDRNPP for BOP 2022 by Xingyu Liu and collaborators:
+https://github.com/shanice-l/gdrnpp_bop2022
+
+The upstream main branch is distributed under the Apache License, Version 2.0.
+Its LICENSE file and existing source attribution notices are retained here.
+GDRNPP: A Geometry-guided and Fully Learning-based Object Pose Estimator,
+Xingyu Liu et al., IEEE Transactions on Pattern Analysis and Machine
+Intelligence, 2025, is the upstream research reference.
+
+This research extension adds custom-object data preparation and rendering,
+33-class detection, 11-object class-aware pose estimation, RGB-D inference
+and postprocessing, and a Baxter application. Shared upstream files modified
+for this work carry a modification notice. The local comparison against the
+upstream main branch is documented in docs/PUBLIC_RELEASE_AUDIT.md.
+
+This notice does not grant rights to separately sourced 3D assets, textures,
+third-party refinement code, pretrained weights, or publications. Their
+redistribution status must be checked independently before public release.

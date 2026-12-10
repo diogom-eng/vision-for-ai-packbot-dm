@@ -1,4 +1,5 @@
 # from pysixd toolkit
+# Modified from upstream for this research extension; see NOTICE.
 # Author: Tomas Hodan (hodantom@cmp.felk.cvut.cz)
 # Center for Machine Perception, Czech Technical University in Prague
 # modified

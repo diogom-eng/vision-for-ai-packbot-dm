@@ -1,4 +1,5 @@
 # Author: Tomas Hodan (hodantom@cmp.felk.cvut.cz)
+# Modified from upstream for this research extension; see NOTICE.
 # Center for Machine Perception, Czech Technical University in Prague
 # modified
 # NOTE: some bbox calculation functions are wrong in original,

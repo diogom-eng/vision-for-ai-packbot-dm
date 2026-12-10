@@ -1,4 +1,5 @@
 _base_ = "./common_base.py"
+# Modified from upstream for this research extension; see NOTICE.
 # -----------------------------------------------------------------------------
 # base model cfg for gdrn
 # -----------------------------------------------------------------------------

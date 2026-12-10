@@ -1,4 +1,5 @@
 import copy
+# Modified from upstream for this research extension; see NOTICE.
 import logging
 import time
 import numpy as np

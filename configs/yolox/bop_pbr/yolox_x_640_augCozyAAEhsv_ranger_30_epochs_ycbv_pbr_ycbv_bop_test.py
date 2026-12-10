@@ -1,4 +1,5 @@
 import os.path as osp
+# Modified from upstream for this research extension; see NOTICE.
 
 import torch
 from detectron2.config import LazyCall as L

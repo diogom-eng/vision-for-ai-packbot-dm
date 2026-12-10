@@ -1,4 +1,5 @@
 import argparse
+# Modified from upstream for this research extension; see NOTICE.
 import os
 import os.path as osp
 import sys

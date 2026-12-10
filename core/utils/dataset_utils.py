@@ -1,4 +1,5 @@
 import copy
+# Modified from upstream for this research extension; see NOTICE.
 import logging
 import numpy as np
 import operator

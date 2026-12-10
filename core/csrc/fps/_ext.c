@@ -1,4 +1,5 @@
 #define _CFFI_
+/* Modified from upstream for this research extension; see NOTICE. */
 
 /* We try to define Py_LIMITED_API before including Python.h.
 

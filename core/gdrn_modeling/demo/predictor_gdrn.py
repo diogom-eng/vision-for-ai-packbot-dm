@@ -1,4 +1,5 @@
 import os
+# Modified from upstream for this research extension; see NOTICE.
 import os.path as osp
 import sys
 import hashlib

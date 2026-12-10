@@ -1,4 +1,5 @@
 import mmcv
+# Modified from upstream for this research extension; see NOTICE.
 import os.path as osp
 import numpy as np
 import sys

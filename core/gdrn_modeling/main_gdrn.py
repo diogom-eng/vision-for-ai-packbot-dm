@@ -1,4 +1,5 @@
 from loguru import logger as loguru_logger
+# Modified from upstream for this research extension; see NOTICE.
 import logging
 import os
 
