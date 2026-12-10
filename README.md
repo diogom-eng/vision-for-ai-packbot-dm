@@ -101,4 +101,28 @@ The [Baxter application guide](docs/BAXTER_APPLICATION.md) covers the verified l
 
 ## Research and provenance 📚
 
+### Cite the upstream work
+
+The [GDRNPP authors request both citations](https://github.com/shanice-l/gdrnpp_bop2022#citing-gdrnpp) when their work is used in research:
+
+```bibtex
+@article{liu2025gdrnpp,
+  title   = {GDRNPP: A Geometry-guided and Fully Learning-based Object Pose Estimator},
+  author  = {Liu, Xingyu and Zhang, Ruida and Zhang, Chenyangguang and Wang, Gu and Tang, Jiwen and Li, Zhigang and Ji, Xiangyang},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)},
+  year    = {2025}
+}
+
+@inproceedings{Wang_2021_GDRN,
+  title     = {{GDR-Net}: Geometry-Guided Direct Regression Network for Monocular 6D Object Pose Estimation},
+  author    = {Wang, Gu and Manhardt, Fabian and Tombari, Federico and Ji, Xiangyang},
+  booktitle = {IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  month     = {June},
+  year      = {2021},
+  pages     = {16611--16621}
+}
+```
+
+### Cite this extension
+
 For scientific context, cite Diogo Marques Martins, [*Vision for AI-PackBOT: Detection and Pose Estimation of Objects for Autonomous Packing*](docs/publications/Thesis_Diogo_Martins.pdf), Master's thesis, Instituto Superior Tecnico, and Diogo Martins et al., [*Adding New Objects to a 6-DoF Pose Estimation Pipeline with Synthetic Data Only: A Reproducible Procedure Validated on a Robot*](docs/publications/Paper_Diogo_Martins.pdf). Both PDFs are available here through Git LFS. The original framework and license remain attributed to the GDRNPP authors. The original OBJ/material/texture assets under [`assets/source_models/`](assets/source_models/) came from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment), while the prepared BOP meshes stay under `datasets/BOP_DATASETS/`. The source repository is public but does not state a redistribution license, as recorded in the [release audit](docs/PUBLIC_RELEASE_AUDIT.md). Early experiments are preserved under [`dev_scripts/`](dev_scripts/README.md) but are not part of the supported run path. Validate downloaded weights with `cd models && sha256sum -c SHA256SUMS`.
