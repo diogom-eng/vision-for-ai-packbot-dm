@@ -1,6 +1,6 @@
 # Synthetic data and new-object integration
 
-This is the data-generation route for the released detector, custom pose estimator, and Baxter application. The network architecture and scientific interpretation are described in [the thesis](publications/Thesis_Diogo_Martins.pdf) and [the paper](publications/Paper_Diogo_Martins.pdf). This guide records the concrete assets, renderers, corpus composition, and preparation steps. The large rendered datasets are **not currently uploaded** to this repository. Their versioned structure and expected counts are recorded in [the machine-readable manifest](data/synthetic_corpora_manifest.json).
+This is the data-generation route for the released detector, custom pose estimator, and Baxter application. The network architecture and scientific interpretation are described in the thesis cited in the README and in [the paper](publications/Paper_Diogo_Martins.pdf). This guide records the concrete assets, renderers, corpus composition, and preparation steps. The large rendered datasets are **not currently uploaded** to this repository. Their versioned structure and expected counts are recorded in [the machine-readable manifest](data/synthetic_corpora_manifest.json).
 
 ## 1. Software and entry points
 

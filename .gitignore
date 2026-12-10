@@ -57,6 +57,8 @@ events.out.tfevents*
 
 # Internal Baxter manual contains machine credentials and must remain local.
 /docs/manual_baxter_pipeline/
+# The thesis contains personal acknowledgements and is intentionally private.
+/docs/publications/Thesis_Diogo_Martins.pdf
 
 #external/*
 
