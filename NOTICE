@@ -16,8 +16,10 @@ for this work carry a modification notice. The local comparison against the
 upstream main branch is documented in docs/PUBLIC_RELEASE_AUDIT.md.
 
 This notice does not grant rights to separately sourced 3D assets, textures,
-third-party refinement code, pretrained weights, or publications. Their
-redistribution status must be checked independently before public release.
+third-party refinement code, or pretrained weights. Their redistribution
+status must be checked independently before public release. Diogo Martins
+has authorized publication of the exact thesis and paper PDFs under
+docs/publications/ in this repository.
 The original custom-object OBJ, material, and texture assets came from
 BoxED_Environment (GitHub: andrejfsantos4):
 https://github.com/andrejfsantos4/BoxED_Environment

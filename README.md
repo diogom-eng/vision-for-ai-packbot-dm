@@ -2,7 +2,7 @@
 
 This private research repository extends the [authors' GDRNPP BOP 2022 codebase](https://github.com/shanice-l/gdrnpp_bop2022) with a 33-class YOLOX-X detector, an 11-object class-aware pose estimator, BlenderProc scene generation, RGB-D inference, and Baxter integration. The detector covers 21 YCB-V objects plus 12 added classes. The released custom pose model covers 11 added objects, excluding peach.
 
-This is an independent research extension, **not an official GDRNPP release**. The original framework belongs to its authors. The laboratory additions are identified in [`NOTICE`](NOTICE), and [the public-release audit](docs/PUBLIC_RELEASE_AUDIT.md) records materials whose redistribution rights still need confirmation. Do not interpret the upstream Apache-2.0 license as a blanket license for meshes, textures, weights, or PDFs.
+This is an independent research extension, **not an official GDRNPP release**. The original framework belongs to its authors. The laboratory additions are identified in [`NOTICE`](NOTICE), and [the public-release audit](docs/PUBLIC_RELEASE_AUDIT.md) records materials whose redistribution rights still need confirmation. The thesis and paper PDFs are shared with the author's permission. Do not interpret the upstream Apache-2.0 license as a blanket license for meshes, textures, or weights.
 
 **Get started 🚀:** install Git LFS, clone this repository, run `git lfs pull`, and follow the [environment and asset guide](docs/TRAINING_AND_INFERENCE.md). All commands below run from the repository root in the `gdrnpp` environment. Dataset images, RealSense recordings, the authors' YCB-V pose weights, and external Baxter planner/cascade weights are not bundled.
 
