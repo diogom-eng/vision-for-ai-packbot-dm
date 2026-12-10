@@ -18,7 +18,7 @@ The BlenderProc download is large and requires network access. The renderers als
 
 ## 2. Add one physical object
 
-1. Measure the object and define one metric object frame: origin, axes, handedness, dimensions, and any task-relevant symmetry. Keep a textured OBJ/MTL/texture set for BlenderProc and a PLY pose mesh in the **same** frame. A PLY may be derived from the OBJ, but check units, origin, normals, and silhouette after conversion.
+1. Measure the object and define one metric object frame: origin, axes, handedness, dimensions, and any task-relevant symmetry. Keep the original OBJ/MTL/texture set under `assets/source_models/` and prepare a textured render mesh plus a PLY pose mesh in the **same** frame. A PLY may be derived from the OBJ, but check units, origin, normals, and silhouette after conversion.
 2. Assign one unused global BOP ID. The demonstrated detector uses IDs 1 to 33. The custom pose network uses IDs 22 to 30, 32, and 33. ID 31 is retained as a detector class and rendered distractor, but not a custom pose target.
 3. Place textured assets alongside the existing custom assets under `datasets/BOP_DATASETS/ycbv_extra_objects_textured/models/` or `ycbv_fruit_objects_textured/models/`, and metric PLY geometry under the corresponding `ycbv_extra_objects/models/` or `ycbv_fruit_objects/models/`. Register diameter, bounds, and symmetry in the relevant `models_info.json`. Generate surface samples in `fps_points.pkl` from the final PLY.
 4. Add the ID and textured model path to the renderer's target-object mapping in `tools/object_pipeline/render_ycbv33_multidomain_physics.py`. Keep the same ID in the BOP annotation writer and in the detector mapping in `tools/object_pipeline/ycbv_orange_extra_fruit_pbr.py`.

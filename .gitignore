@@ -87,9 +87,9 @@ core.*
 
 # Preserve the small original custom-object assets despite the global image
 # exclusions above. These files are needed to rebuild the generated datasets.
-!new objects/**/*.jpg
-!new objects/**/*.jpeg
-!new objects/**/*.png
-!orange/**/*.jpg
-!orange/**/*.jpeg
-!orange/**/*.png
+!assets/source_models/new_objects/**/*.jpg
+!assets/source_models/new_objects/**/*.jpeg
+!assets/source_models/new_objects/**/*.png
+!assets/source_models/orange/**/*.jpg
+!assets/source_models/orange/**/*.jpeg
+!assets/source_models/orange/**/*.png
