@@ -16,6 +16,7 @@ inference_test_output
 *.ttf
 *.jpg
 *.png
+!docs/readme_media/*.png
 *subsitute.sh
 exclude-file.txt
 git-pipeline.txt

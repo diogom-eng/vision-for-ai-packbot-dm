@@ -4,6 +4,18 @@ This research repository extends the [authors' GDRNPP BOP 2022 codebase](https:/
 
 This is an independent research extension, **not an official GDRNPP release**. The original framework belongs to its authors. The laboratory additions are identified in [`NOTICE`](NOTICE), and [the public-release audit](docs/PUBLIC_RELEASE_AUDIT.md) records materials whose redistribution rights still need confirmation. The paper PDF is shared with the author's permission. The thesis PDF is not distributed here. Do not interpret the upstream Apache-2.0 license as a blanket license for meshes, textures, or weights.
 
+## In action
+
+Real tabletop examples from the close-view recording, using the released `120k` detector and pose estimator. These are different frames from the same scene, shown without ground-truth overlays.
+
+**Detection:** detector-only YOLOX-X boxes for the added objects.
+
+![Real close-view detection of added objects](docs/readme_media/real_detection_new_objects.png)
+
+**Pose estimation:** projected hulls and object axes after V5 depth-assisted postprocessing. The on-screen rate is an instantaneous display indicator, not a sequence-level latency benchmark.
+
+![Real close-view pose estimates for added objects](docs/readme_media/real_pose_new_objects.png)
+
 **Get started 🚀:** install Git LFS, clone this repository, run `git lfs pull`, and follow the [environment and asset guide](docs/TRAINING_AND_INFERENCE.md). All commands below run from the repository root in the `gdrnpp` environment. Custom object meshes and textures must be obtained separately from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment) and prepared locally. Dataset images, RealSense recordings, the authors' YCB-V pose weights, and external Baxter planner/cascade weights are not bundled.
 
 | Area | Guide |
