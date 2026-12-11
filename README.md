@@ -6,7 +6,7 @@ This is an independent research extension, **not an official GDRNPP release**. T
 
 ## In action
 
-Real tabletop examples from the close-view recording, using the released `120k` detector and pose estimator. These are different frames from the same scene, shown without ground-truth overlays.
+The detection and pose examples below use different frames from the same close-view tabletop recording, with the released `120k` detector and pose estimator. Neither image includes ground-truth overlays.
 
 **Detection:** detector-only YOLOX-X boxes for the added objects.
 
@@ -15,6 +15,10 @@ Real tabletop examples from the close-view recording, using the released `120k` 
 **Pose estimation:** projected hulls and object axes after V5 depth-assisted postprocessing. The on-screen rate is an instantaneous display indicator, not a sequence-level latency benchmark.
 
 ![Real close-view pose estimates for added objects](docs/readme_media/real_pose_new_objects.png)
+
+**Robot execution:** an excerpt of a Baxter pick-and-place trial. Playback is accelerated 2.5x for the preview and does not represent a runtime measurement.
+
+![Baxter placing an object into a box](docs/readme_media/baxter_pick_place.gif)
 
 **Get started 🚀:** install Git LFS, clone this repository, run `git lfs pull`, and follow the [environment and asset guide](docs/TRAINING_AND_INFERENCE.md). All commands below run from the repository root in the `gdrnpp` environment. Custom object meshes and textures must be obtained separately from [BoxED_Environment](https://github.com/andrejfsantos4/BoxED_Environment) and prepared locally. Dataset images, RealSense recordings, the authors' YCB-V pose weights, and external Baxter planner/cascade weights are not bundled.
 
